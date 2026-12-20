@@ -2,13 +2,14 @@ import SwiftUI
 
 struct SettingsView: View {
     @ObservedObject var account: SpotifyAccount
+    @ObservedObject var hotKeys: HotKeys
 
     var body: some View {
         Form {
             Section {
                 LabeledContent("Redirect URI") {
                     HStack {
-                        Text(SpotifyAPI.redirectURI).textSelection(.enabled)
+                        Text(SpotifyAPI.redirectURI).textSelection(.enabled).fixedSize()
                         Button("Copy") {
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString(SpotifyAPI.redirectURI, forType: .string)
@@ -44,9 +45,18 @@ struct SettingsView: View {
                     Button("Connect Spotify…") { account.connect() }.disabled(!account.clientIDIsValid)
                 }
             }
+            Section("Keyboard shortcuts") {
+                Toggle("Use in every app", isOn: $hotKeys.isEnabled)
+                ForEach(HotKeys.all) { shortcut in
+                    LabeledContent(shortcut.name) {
+                        Text(hotKeys.unavailable.contains(shortcut.key) ? "\(shortcut.label) is used by another app" : shortcut.label)
+                    }
+                    .foregroundStyle(hotKeys.isEnabled ? .primary : .secondary)
+                }
+            }
         }
         .formStyle(.grouped)
-        .frame(width: 460, height: 420)
+        .frame(width: 460, height: 640)
     }
 
     private var statusText: String {

@@ -22,6 +22,8 @@ final class SpotifyAccount: ObservableObject {
     private var detailsTask: Task<Void, Never>?
     /// Whether the current song is liked; nil while unknown.
     @Published private(set) var isLiked: Bool?
+    /// The album of the current song, for the menu bar player.
+    @Published private(set) var album: Album?
     @Published private var hasExtraAccess = UserDefaults.standard.bool(forKey: "hasExtraAccess") {
         didSet { UserDefaults.standard.set(hasExtraAccess, forKey: "hasExtraAccess") }
     }
@@ -76,6 +78,7 @@ final class SpotifyAccount: ObservableObject {
         access = nil
         hasExtraAccess = false
         isLiked = nil
+        album = nil
         status = .disconnected
         message = nil
         SharedStore.removeAccountData()
@@ -145,6 +148,8 @@ final class SpotifyAccount: ObservableObject {
         guard status == .connected, state.status != .stopped, trackChanged || force else { return }
 
         var album = SharedStore.loadAlbum().flatMap { $0.matches(state) ? $0 : nil }
+        self.album = album
+        if trackChanged { isLiked = nil }
         if trackChanged, album != nil, album?.pageShift != 0 {
             album?.pageShift = 0
             publish(album!)
@@ -167,10 +172,11 @@ final class SpotifyAccount: ObservableObject {
                 }
                 guard !Task.isCancelled, status == .connected else { return }
                 log.notice("Song details: album \((newAlbum ?? album)?.tracks.count ?? 0) tracks, liked \(details.isLiked.map(String.init) ?? "unknown", privacy: .public), queue \(details.queue?.count ?? -1)")
+                isLiked = details.isLiked
+                if let newAlbum { self.album = newAlbum }
                 guard newAlbum != nil || details != SharedStore.loadDetails() else { return }
                 if let newAlbum { try SharedStore.saveAlbum(newAlbum) }
                 try SharedStore.saveDetails(details)
-                isLiked = details.isLiked
                 WidgetCenter.shared.reloadAllTimelines()
             } catch {
                 guard !Task.isCancelled else { return }

@@ -111,6 +111,18 @@ final class SpotifyBridge: ObservableObject {
         }
     }
 
+    func seek(to seconds: Double) {
+        guard spotifyIsRunning, permission == .granted else { return }
+        _ = runScript("tell application id \"\(Identifiers.spotify)\" to set player position to \(Int(seconds))")
+        scheduleRefresh(after: .milliseconds(150))
+    }
+
+    func setVolume(_ volume: Int) {
+        guard spotifyIsRunning, permission == .granted else { return }
+        _ = runScript("tell application id \"\(Identifiers.spotify)\" to set sound volume to \(min(max(volume, 0), 100))")
+        scheduleRefresh(after: .milliseconds(150))
+    }
+
     @objc private func playItemRequested(_ note: Notification) {
         // Any process can post this, so only accept items the widgets show.
         guard let uri = note.object as? String,

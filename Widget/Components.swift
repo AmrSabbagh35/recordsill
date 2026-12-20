@@ -135,7 +135,7 @@ struct PlayButton: View {
 /// Shuffle, repeat, volume and like. Active ones take the accent colour;
 /// ones that cannot work right now are dimmed.
 struct ExtrasView: View {
-    enum Part { case shuffle, `repeat`, volume, like }
+    enum Part: String, Codable { case shuffle, `repeat`, volume, like }
 
     let entry: Entry
     var parts: [Part] = [.shuffle, .repeat, .volume, .like]
