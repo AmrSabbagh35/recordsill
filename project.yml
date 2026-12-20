@@ -1,0 +1,63 @@
+# XcodeGen spec: run `xcodegen generate` to create SpotifyWidget.xcodeproj.
+name: SpotifyWidget
+options:
+  bundleIdPrefix: dev.amr
+  deploymentTarget:
+    macOS: "15.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    # "-" is ad-hoc signing: runs on this Mac only, no Apple account needed.
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    ENABLE_HARDENED_RUNTIME: NO
+targets:
+  SpotifyWidget:
+    type: application
+    platform: macOS
+    sources: [App, Shared]
+    dependencies:
+      - target: SpotifyWidgetExtension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.amr.spotifywidget
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Spotify Widget
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSUIElement: true
+        NSAppleEventsUsageDescription: Reads the current track from Spotify and runs the widget's play, pause and skip buttons.
+        CFBundleURLTypes:
+          - CFBundleURLName: dev.amr.spotifywidget
+            CFBundleURLSchemes: [spotifywidget]
+  SpotifyWidgetExtension:
+    type: app-extension
+    platform: macOS
+    sources: [Widget, Shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.amr.spotifywidget.widget
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: Spotify Widget
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: Widget/Widget.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        # Read-only access to the one folder the host app writes to.
+        com.apple.security.temporary-exception.files.home-relative-path.read-only:
+          - /Library/Application Support/SpotifyWidget/
+schemes:
+  SpotifyWidget:
+    build:
+      targets:
+        SpotifyWidget: all

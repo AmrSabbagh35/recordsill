@@ -1,0 +1,82 @@
+import AppIntents
+import SwiftUI
+import WidgetKit
+
+/// The looks a widget can have. Every design supports every size; in extra
+/// large, the design sits beside the album's full track list.
+enum Design: String, AppEnum {
+    case tracks, cover, turntable, cassette, poster, spines, shelf
+
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Design"
+    static let caseDisplayRepresentations: [Design: DisplayRepresentation] = [
+        .tracks: "Album Tracks", .cover: "Cover", .turntable: "Turntable", .cassette: "Cassette",
+        .poster: "Poster", .spines: "Record Spines", .shelf: "Album Shelf",
+    ]
+
+    /// Designs that draw how far the song has got need entries along the way.
+    var followsProgress: Bool { self == .turntable || self == .cassette }
+
+    func background(_ palette: Palette) -> Color {
+        switch self {
+        case .poster: palette.accentColor
+        case .spines: Palette.neutral.baseColor
+        default: palette.baseColor
+        }
+    }
+}
+
+struct DesignView: View {
+    let design: Design
+    let family: WidgetFamily
+    let entry: Entry
+
+    var body: some View {
+        switch (design, family) {
+        case (_, .systemExtraLarge):
+            HStack(spacing: 0) {
+                DesignView(design: design == .tracks ? .cover : design, family: .systemLarge, entry: entry)
+                    .frame(width: 344)
+                    .background(design.background(entry.palette))
+                AlbumPanel(entry: entry).background(entry.palette.baseColor)
+            }
+        case (.tracks, .systemSmall): SmallTracksView(entry: entry)
+        case (.tracks, .systemLarge): LargeTracksView(entry: entry)
+        case (.tracks, _): TracksView(entry: entry)
+        case (.cover, .systemSmall): SmallCoverView(entry: entry)
+        case (.cover, .systemLarge): LargeCoverView(entry: entry)
+        case (.cover, _): CoverView(entry: entry)
+        case (.turntable, .systemSmall): SmallTurntableView(entry: entry)
+        case (.turntable, .systemLarge): LargeTurntableView(entry: entry)
+        case (.turntable, _): TurntableView(entry: entry)
+        case (.cassette, .systemSmall): CassetteView(entry: entry, isCompact: true)
+        case (.cassette, .systemLarge): LargeCassetteView(entry: entry)
+        case (.cassette, _): CassetteView(entry: entry)
+        case (.poster, .systemSmall): SmallPosterView(entry: entry)
+        case (.poster, .systemLarge): PosterView(entry: entry)
+        case (.poster, _): MediumPosterView(entry: entry)
+        case (.spines, .systemSmall): SmallSpinesView(entry: entry)
+        case (.spines, .systemLarge): LargeSpinesView(entry: entry)
+        case (.spines, _): SpinesView(entry: entry)
+        case (.shelf, .systemSmall): SmallShelfView(entry: entry)
+        case (.shelf, .systemLarge): ShelfView(entry: entry)
+        case (.shelf, _): MediumShelfView(entry: entry)
+        }
+    }
+
+    /// The design as a picture, for when macOS dims the desktop. In that state
+    /// it flattens drawn colours to white but leaves pictures alone.
+    @MainActor
+    static func snapshot(_ design: Design, family: WidgetFamily, entry: Entry, size: CGSize) -> NSImage? {
+        let renderer = ImageRenderer(content: DesignView(design: design, family: family, entry: entry)
+            .frame(width: size.width, height: size.height)
+            .background(design.background(entry.palette))
+            .environment(\.progressDrawing, .snapshot)
+            .environment(\.colorScheme, .dark))
+        renderer.scale = 2
+        guard let image = renderer.cgImage,
+              let data = NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.9]),
+              let result = NSImage(data: data) else { return nil }
+        result.size = size
+        return result
+    }
+}
