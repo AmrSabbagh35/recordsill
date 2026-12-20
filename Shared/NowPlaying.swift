@@ -130,8 +130,8 @@ enum SharedStore {
     }
 
     /// Forgets everything that came from the user's account.
-    static func removeAccountData() {
-        for url in [libraryURL, albumURL, collectionsURL, detailsURL, catalogURL, diaryURL] { try? FileManager.default.removeItem(at: url) }
+    static func removeAccountData(keepingDiary: Bool) {
+        for url in [libraryURL, albumURL, collectionsURL, detailsURL, catalogURL] + (keepingDiary ? [] : [diaryURL]) { try? FileManager.default.removeItem(at: url) }
     }
 
     private static func read<T: Decodable>(_ url: URL) -> T? {

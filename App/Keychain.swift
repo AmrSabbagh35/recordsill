@@ -9,11 +9,19 @@ enum Keychain {
         kSecAttrAccount: "spotify-refresh-token",
     ]
 
-    static func load() -> String? {
+    enum Answer {
+        case token(String), missing
+        /// The user said no, or the keychain is locked. The login is still there.
+        case refused
+    }
+
+    static func load() -> Answer {
         var result: CFTypeRef?
         let request = query.merging([kSecReturnData: true]) { $1 }
-        guard SecItemCopyMatching(request as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+        let status = SecItemCopyMatching(request as CFDictionary, &result)
+        if status == errSecItemNotFound { return .missing }
+        guard status == errSecSuccess, let data = result as? Data, let token = String(data: data, encoding: .utf8) else { return .refused }
+        return .token(token)
     }
 
     @discardableResult

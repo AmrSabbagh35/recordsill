@@ -14,11 +14,13 @@ enum SpotifyAPI {
 
     enum Failure: LocalizedError {
         case loginExpired
+        case keychainRefused
         case http(Int, String?)
 
         var errorDescription: String? {
             switch self {
             case .loginExpired: "Spotify login expired. Connect again."
+            case .keychainRefused: "macOS did not allow access to your saved Spotify login. Reopen this app and choose Always Allow."
             case .http(403, let message): "Spotify refused access: \(message ?? "check Premium and the app's user list")."
             case .http(429, _): "Spotify asked us to slow down. Trying again later."
             case .http(let code, let message): "Spotify error \(code)\(message.map { ": \($0)" } ?? "")."

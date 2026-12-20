@@ -54,8 +54,8 @@ struct RadioView: View {
     }
 
     private func dial(_ stations: [Library.Item], _ tuned: Int?, height: CGFloat) -> some View {
-        let shown = Array(stations.prefix(5))
-        return GeometryReader { area in
+        GeometryReader { area in
+            let shown = fitting(stations, in: area.size.width)
             let step = area.size.width / CGFloat(shown.count)
             ZStack(alignment: .topLeading) {
                 Canvas { context, size in
@@ -72,7 +72,7 @@ struct RadioView: View {
                         AlbumButton(album: station) {
                             Text(station.title).font(.system(size: 11, weight: index == tuned ? .heavy : .semibold)).lineLimit(height > 100 ? 4 : 3)
                                 .multilineTextAlignment(.center).foregroundStyle(ink)
-                                .padding(.bottom, 24).padding(.top, 5)
+                                .padding(.bottom, 24).padding(.top, 5).padding(.horizontal, 5)
                                 .frame(width: step, height: area.size.height).contentShape(Rectangle())
                         }
                     }
@@ -88,6 +88,17 @@ struct RadioView: View {
         .background(lit)
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.black.opacity(0.45), lineWidth: 2) }
+    }
+
+    /// Up to five stations, fewer if a long word would be broken in two.
+    private func fitting(_ stations: [Library.Item], in width: CGFloat) -> [Library.Item] {
+        let font = NSFont.systemFont(ofSize: 11, weight: .heavy)
+        for count in [5, 4] where stations.count >= count {
+            let words = stations.prefix(count).flatMap { $0.title.split(separator: " ") }
+            let widest = words.map { (String($0) as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+            if widest <= width / CGFloat(count) - 10 { return Array(stations.prefix(count)) }
+        }
+        return Array(stations.prefix(3))
     }
 
     /// A drum dial: stations above one another, the needle beside them.

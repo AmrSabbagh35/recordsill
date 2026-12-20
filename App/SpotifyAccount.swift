@@ -17,6 +17,10 @@ final class SpotifyAccount: ObservableObject {
     private let log = Logger(subsystem: Identifiers.hostApp, category: "account")
     private var login: (verifier: String, state: String)?
     private var access: (token: String, expires: Date)?
+    /// Counts logins, so a slow refresh of an older one cannot replace a newer one.
+    private var loginCount = 0
+    /// Set once the user refuses, so that macOS does not ask again on every song.
+    private var keychainWasRefused = false
     private var timer: Timer?
     private var current = NowPlaying.stopped
     private var detailsTask: Task<Void, Never>?
@@ -78,7 +82,10 @@ final class SpotifyAccount: ObservableObject {
         }
         Task {
             do {
-                try await store(SpotifyAPI.tokens(clientID: clientID, code: code, verifier: login.verifier))
+                let tokens = try await SpotifyAPI.tokens(clientID: clientID, code: code, verifier: login.verifier)
+                loginCount += 1
+                keychainWasRefused = false
+                try await store(tokens)
                 status = .connected
                 sync()
             } catch {
@@ -88,19 +95,20 @@ final class SpotifyAccount: ObservableObject {
         }
     }
 
-    func disconnect() {
+    /// The diary cannot be loaded again, so it only goes when the user disconnects.
+    func disconnect(keepingDiary: Bool = false) {
         Keychain.delete()
         access = nil
         hasExtraAccess = false
         canEditPlaylists = false
         quickPlaylist = nil
         playlistsOwned = []
-        diaryDays = 0
+        if !keepingDiary { diaryDays = 0 }
         isLiked = nil
         album = nil
         status = .disconnected
         message = nil
-        SharedStore.removeAccountData()
+        SharedStore.removeAccountData(keepingDiary: keepingDiary)
         WidgetCenter.shared.reloadAllTimelines()
     }
 
@@ -210,7 +218,7 @@ final class SpotifyAccount: ObservableObject {
                 try await updateCatalog(playlists: playlists, token: token)
             } catch {
                 log.error("Sync failed: \(error.localizedDescription, privacy: .public)")
-                if case SpotifyAPI.Failure.loginExpired = error { disconnect() }
+                if case SpotifyAPI.Failure.loginExpired = error { disconnect(keepingDiary: true) }
                 message = error.localizedDescription
             }
         }
@@ -338,13 +346,26 @@ final class SpotifyAccount: ObservableObject {
 
     private func accessToken() async throws -> String {
         if let access, access.expires > .now { return access.token }
-        // Off the main thread: the keychain may stop to ask the user.
-        guard let refreshToken = await Task.detached(operation: { Keychain.load() }).value else {
-            throw SpotifyAPI.Failure.loginExpired
+        if keychainWasRefused { throw SpotifyAPI.Failure.keychainRefused }
+        let login = loginCount
+        do {
+            // Off the main thread: the keychain may stop to ask the user.
+            let refreshToken = switch await Task.detached(operation: { Keychain.load() }).value {
+            case .token(let token): token
+            case .missing: throw SpotifyAPI.Failure.loginExpired
+            case .refused:
+                keychainWasRefused = login == loginCount
+                throw SpotifyAPI.Failure.keychainRefused
+            }
+            let tokens = try await SpotifyAPI.tokens(clientID: clientID, refreshToken: refreshToken)
+            if login != loginCount, let access { return access.token }
+            try await store(tokens)
+            return tokens.access_token
+        } catch {
+            // The user may have logged in again while this waited for an answer.
+            if login != loginCount, let access { return access.token }
+            throw error
         }
-        let tokens = try await SpotifyAPI.tokens(clientID: clientID, refreshToken: refreshToken)
-        try await store(tokens)
-        return tokens.access_token
     }
 
     /// Spotify may replace the refresh token on every use, so always keep the newest.
