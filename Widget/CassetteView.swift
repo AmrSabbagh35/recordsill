@@ -25,7 +25,6 @@ struct CassetteView: View {
                 }
                 .frame(maxHeight: .infinity, alignment: .bottom)
         }
-        .foregroundStyle(.white)
     }
 
     private var label: some View {

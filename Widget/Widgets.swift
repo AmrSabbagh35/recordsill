@@ -8,36 +8,84 @@ import WidgetKit
 
 protocol DesignIntent: WidgetConfigurationIntent {
     var design: Design { get }
+    var colour: ColourMode { get }
 }
 
 // The menu's starting value belongs to the intent type, hence one per design.
 struct TracksIntent: DesignIntent {
     static let title: LocalizedStringResource = "Choose Design"
     @Parameter(title: "Design", default: .tracks) var design: Design
-}
-struct CoverIntent: DesignIntent {
-    static let title: LocalizedStringResource = "Choose Design"
-    @Parameter(title: "Design", default: .cover) var design: Design
-}
-struct TurntableIntent: DesignIntent {
-    static let title: LocalizedStringResource = "Choose Design"
-    @Parameter(title: "Design", default: .turntable) var design: Design
-}
-struct CassetteIntent: DesignIntent {
-    static let title: LocalizedStringResource = "Choose Design"
-    @Parameter(title: "Design", default: .cassette) var design: Design
-}
-struct PosterIntent: DesignIntent {
-    static let title: LocalizedStringResource = "Choose Design"
-    @Parameter(title: "Design", default: .poster) var design: Design
-}
-struct SpinesIntent: DesignIntent {
-    static let title: LocalizedStringResource = "Choose Design"
-    @Parameter(title: "Design", default: .spines) var design: Design
+    @Parameter(title: "Colours", default: .match) var colour: ColourMode
 }
 struct ShelfIntent: DesignIntent {
     static let title: LocalizedStringResource = "Choose Design"
     @Parameter(title: "Design", default: .shelf) var design: Design
+    @Parameter(title: "Colours", default: .match) var colour: ColourMode
+}
+struct CoverIntent: DesignIntent {
+    static let title: LocalizedStringResource = "Choose Design"
+    @Parameter(title: "Design", default: .cover) var design: Design
+    @Parameter(title: "Colours", default: .match) var colour: ColourMode
+}
+struct TurntableIntent: DesignIntent {
+    static let title: LocalizedStringResource = "Choose Design"
+    @Parameter(title: "Design", default: .turntable) var design: Design
+    @Parameter(title: "Colours", default: .match) var colour: ColourMode
+}
+struct CassetteIntent: DesignIntent {
+    static let title: LocalizedStringResource = "Choose Design"
+    @Parameter(title: "Design", default: .cassette) var design: Design
+    @Parameter(title: "Colours", default: .match) var colour: ColourMode
+}
+struct PosterIntent: DesignIntent {
+    static let title: LocalizedStringResource = "Choose Design"
+    @Parameter(title: "Design", default: .poster) var design: Design
+    @Parameter(title: "Colours", default: .match) var colour: ColourMode
+}
+struct SpinesIntent: DesignIntent {
+    static let title: LocalizedStringResource = "Choose Design"
+    @Parameter(title: "Design", default: .spines) var design: Design
+    @Parameter(title: "Colours", default: .match) var colour: ColourMode
+}
+struct TicketIntent: DesignIntent {
+    static let title: LocalizedStringResource = "Choose Design"
+    @Parameter(title: "Design", default: .ticket) var design: Design
+    @Parameter(title: "Colours", default: .match) var colour: ColourMode
+}
+struct ClickWheelIntent: DesignIntent {
+    static let title: LocalizedStringResource = "Choose Design"
+    @Parameter(title: "Design", default: .ipod) var design: Design
+    @Parameter(title: "Colours", default: .match) var colour: ColourMode
+}
+struct BoomboxIntent: DesignIntent {
+    static let title: LocalizedStringResource = "Choose Design"
+    @Parameter(title: "Design", default: .boombox) var design: Design
+    @Parameter(title: "Colours", default: .match) var colour: ColourMode
+}
+struct CDIntent: DesignIntent {
+    static let title: LocalizedStringResource = "Choose Design"
+    @Parameter(title: "Design", default: .cd) var design: Design
+    @Parameter(title: "Colours", default: .match) var colour: ColourMode
+}
+struct PlaylistsIntent: DesignIntent {
+    static let title: LocalizedStringResource = "Choose Design"
+    @Parameter(title: "Design", default: .playlists) var design: Design
+    @Parameter(title: "Colours", default: .match) var colour: ColourMode
+}
+struct RecentIntent: DesignIntent {
+    static let title: LocalizedStringResource = "Choose Design"
+    @Parameter(title: "Design", default: .recent) var design: Design
+    @Parameter(title: "Colours", default: .match) var colour: ColourMode
+}
+struct QueueIntent: DesignIntent {
+    static let title: LocalizedStringResource = "Choose Design"
+    @Parameter(title: "Design", default: .queue) var design: Design
+    @Parameter(title: "Colours", default: .match) var colour: ColourMode
+}
+struct StatsIntent: DesignIntent {
+    static let title: LocalizedStringResource = "Choose Design"
+    @Parameter(title: "Design", default: .stats) var design: Design
+    @Parameter(title: "Colours", default: .match) var colour: ColourMode
 }
 
 private func designWidget<Intent: DesignIntent>(
@@ -54,6 +102,13 @@ struct TracksWidget: Widget {
     var body: some WidgetConfiguration {
         designWidget(kind: "TracksWidget", TracksIntent.self, name: "Album Tracks",
                      description: "Every song on the album now playing. Click one to jump to it.")
+    }
+}
+
+struct ShelfWidget: Widget {
+    var body: some WidgetConfiguration {
+        designWidget(kind: "ShelfWidget", ShelfIntent.self, name: "Album Shelf",
+                     description: "Your saved albums on a shelf. The large size adds liked songs.")
     }
 }
 
@@ -92,10 +147,59 @@ struct SpinesWidget: Widget {
     }
 }
 
-struct ShelfWidget: Widget {
+struct TicketWidget: Widget {
     var body: some WidgetConfiguration {
-        designWidget(kind: "ShelfWidget", ShelfIntent.self, name: "Album Shelf",
-                     description: "Your saved albums on a shelf. The large size adds liked songs.")
+        designWidget(kind: "TicketWidget", TicketIntent.self, name: "Concert Ticket",
+                     description: "The song as a ticket stub, with its track number and length.")
+    }
+}
+
+struct ClickWheelWidget: Widget {
+    var body: some WidgetConfiguration {
+        designWidget(kind: "ClickWheelWidget", ClickWheelIntent.self, name: "Click Wheel",
+                     description: "A pocket music player with a working wheel.")
+    }
+}
+
+struct BoomboxWidget: Widget {
+    var body: some WidgetConfiguration {
+        designWidget(kind: "BoomboxWidget", BoomboxIntent.self, name: "Boombox",
+                     description: "Two speakers with the cover in their cones, and a display between them.")
+    }
+}
+
+struct CDWidget: Widget {
+    var body: some WidgetConfiguration {
+        designWidget(kind: "CDWidget", CDIntent.self, name: "CD Case",
+                     description: "The cover printed on a disc, sliding out of its case.")
+    }
+}
+
+struct PlaylistsWidget: Widget {
+    var body: some WidgetConfiguration {
+        designWidget(kind: "PlaylistsWidget", PlaylistsIntent.self, name: "Playlists",
+                     description: "Your playlists as instant photos. Click one to play it.")
+    }
+}
+
+struct RecentWidget: Widget {
+    var body: some WidgetConfiguration {
+        designWidget(kind: "RecentWidget", RecentIntent.self, name: "Recently Played",
+                     description: "Flip through the albums you had on lately.")
+    }
+}
+
+struct QueueWidget: Widget {
+    var body: some WidgetConfiguration {
+        designWidget(kind: "QueueWidget", QueueIntent.self, name: "Up Next",
+                     description: "The next songs on a departure board.")
+    }
+}
+
+struct StatsWidget: Widget {
+    var body: some WidgetConfiguration {
+        designWidget(kind: "StatsWidget", StatsIntent.self, name: "Top Artists",
+                     description: "Your last four weeks as a festival line-up.")
     }
 }
 
@@ -135,7 +239,7 @@ private struct WidgetFrame: View {
     var body: some View {
         Group {
             if !entry.hostIsRunning {
-                MessageView(title: "Widget helper is off", detail: "Click to start it")
+                MessageView(title: "Widget helper is off", detail: "Click to start it").foregroundStyle(.white)
             } else if renderingMode == .accented, let snapshot = entry.snapshot {
                 dimmed(snapshot)
             } else {

@@ -13,7 +13,6 @@ struct ShelfView: View {
                 Spacer(minLength: 0)
             }
         }
-        .foregroundStyle(.white)
     }
 
     private var player: some View {
@@ -50,7 +49,7 @@ struct ShelfView: View {
                         Text(track.artist).font(.system(size: 11)).opacity(0.8).lineLimit(1)
                         if isCurrent { Image(systemName: "speaker.wave.2.fill").font(.system(size: 10)) }
                     }
-                    .foregroundStyle(isCurrent ? entry.palette.accentColor : .white)
+                    .foregroundStyle(isCurrent ? entry.palette.accentColor : entry.palette.inkColor)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -78,7 +77,6 @@ struct MediumShelfView: View {
                 AlbumShelf(entry: entry, albums: library.albums).padding(.bottom, 11)
             }
         }
-        .foregroundStyle(.white)
     }
 }
 
@@ -93,7 +91,6 @@ struct SmallShelfView: View {
                 if library.albums.count > 2 { row(library.albums.dropFirst(2).prefix(2)) }
             }
         }
-        .foregroundStyle(.white)
     }
 
     private func row(_ albums: ArraySlice<Library.Item>) -> some View {
@@ -104,7 +101,7 @@ struct SmallShelfView: View {
                         .overlay {
                             if !entry.isStopped, album.title == entry.state.album {
                                 Color.black.opacity(0.4)
-                                Image(systemName: entry.isPlaying ? "speaker.wave.2.fill" : "pause.fill").font(.system(size: 20, weight: .bold))
+                                Image(systemName: entry.isPlaying ? "speaker.wave.2.fill" : "pause.fill").font(.system(size: 20, weight: .bold)).foregroundStyle(.white)
                             }
                         }
                 }

@@ -99,14 +99,15 @@ struct SmallPosterView: View {
 }
 
 /// Sets text as large as its box allows, breaking only between words.
-private struct Headline: View {
+struct Headline: View {
     let text: String
     let box: CGSize
+    var isCentered = false
 
     var body: some View {
         let fit = Self.fit(Self.shortened(text), in: box)
         let isRTL = text.unicodeScalars.contains { (0x0590...0x08FF).contains($0.value) }
-        VStack(alignment: isRTL ? .trailing : .leading, spacing: 0) {
+        VStack(alignment: isCentered ? .center : isRTL ? .trailing : .leading, spacing: 0) {
             ForEach(Array(fit.lines.enumerated()), id: \.offset) { _, line in
                 Text(line)
                     .font(.system(size: fit.size, weight: .black).width(.compressed))
@@ -114,7 +115,7 @@ private struct Headline: View {
                     .frame(height: fit.size * Self.leading(line))
             }
         }
-        .frame(width: box.width, height: box.height, alignment: isRTL ? .topTrailing : .topLeading)
+        .frame(width: box.width, height: box.height, alignment: isCentered ? .center : isRTL ? .topTrailing : .topLeading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(text)
     }

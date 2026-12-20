@@ -49,7 +49,6 @@ struct LargeSpinesView: View {
             .frame(maxHeight: .infinity)
             .background(entry.palette.baseColor)
         }
-        .foregroundStyle(.white)
     }
 }
 

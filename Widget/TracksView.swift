@@ -52,14 +52,13 @@ struct TrackList: View {
                 .frame(height: rowHeight)
             }
         }
-        .foregroundStyle(.white)
     }
 
     private func pageButton(_ request: PageRequest, _ symbol: String, _ label: String, _ rowHeight: CGFloat) -> some View {
         Button(intent: TurnPageIntent(request)) {
             Image(systemName: symbol).font(.system(size: 11, weight: .bold))
                 .frame(width: 34, height: rowHeight - 4)
-                .background(.white.opacity(0.12), in: Capsule())
+                .background(entry.palette.inkColor.opacity(0.12), in: Capsule())
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -96,7 +95,7 @@ private struct TrackRow: View {
             .padding(.horizontal, 6)
             .offset(y: isCurrent ? -1.5 : 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .foregroundStyle(isCurrent ? ink : .white)
+            .foregroundStyle(isCurrent ? ink : entry.palette.inkColor)
             .background {
                 if isCurrent { RoundedRectangle(cornerRadius: 5).fill(entry.palette.accentColor) }
             }
@@ -135,13 +134,18 @@ struct AlbumPanel: View {
     var body: some View {
         if let album = entry.album {
             VStack(alignment: .leading, spacing: 0) {
-                Text(album.title).font(.system(size: 16, weight: .bold)).lineLimit(1)
-                Text("\(album.artist) · \(album.tracks.count) \(album.tracks.count == 1 ? "song" : "songs")")
-                    .font(.system(size: 12, weight: .medium)).opacity(0.85).lineLimit(1)
+                HStack(spacing: 6) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(album.title).font(.system(size: 16, weight: .bold)).lineLimit(1)
+                        Text("\(album.artist) · \(album.tracks.count) \(album.tracks.count == 1 ? "song" : "songs")")
+                            .font(.system(size: 12, weight: .medium)).opacity(0.85).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                    ExtrasView(entry: entry, parts: [.shuffle, .repeat, .like])
+                }
                 TrackList(entry: entry, album: album, height: 270).padding(.top, 8).padding(.horizontal, -6)
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(.white)
             .padding(.horizontal, 22)
             .padding(.top, 16)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -181,7 +185,6 @@ struct LargeTracksView: View {
                 NoTracksView(entry: entry)
             }
         }
-        .foregroundStyle(.white)
     }
 }
 
@@ -210,7 +213,6 @@ struct TracksView: View {
                 NoTracksView(entry: entry).frame(maxWidth: .infinity)
             }
         }
-        .foregroundStyle(.white)
     }
 }
 
@@ -239,7 +241,6 @@ struct SmallTracksView: View {
                     PlayButton(entry: entry, size: 32, fill: entry.palette.accentColor, foreground: entry.palette.onAccent)
                 }
             }
-            .foregroundStyle(.white)
             .padding(13)
         } else {
             SmallCoverView(entry: entry)

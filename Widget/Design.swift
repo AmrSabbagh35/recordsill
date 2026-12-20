@@ -6,11 +6,14 @@ import WidgetKit
 /// large, the design sits beside the album's full track list.
 enum Design: String, AppEnum {
     case tracks, cover, turntable, cassette, poster, spines, shelf
+    case ticket, ipod, boombox, cd, playlists, recent, queue, stats
 
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Design"
     static let caseDisplayRepresentations: [Design: DisplayRepresentation] = [
         .tracks: "Album Tracks", .cover: "Cover", .turntable: "Turntable", .cassette: "Cassette",
         .poster: "Poster", .spines: "Record Spines", .shelf: "Album Shelf",
+        .ticket: "Concert Ticket", .ipod: "Click Wheel", .boombox: "Boombox", .cd: "CD Case",
+        .playlists: "Playlists", .recent: "Recently Played", .queue: "Up Next", .stats: "Top Artists",
     ]
 
     /// Designs that draw how far the song has got need entries along the way.
@@ -19,7 +22,6 @@ enum Design: String, AppEnum {
     func background(_ palette: Palette) -> Color {
         switch self {
         case .poster: palette.accentColor
-        case .spines: Palette.neutral.baseColor
         default: palette.baseColor
         }
     }
@@ -31,6 +33,10 @@ struct DesignView: View {
     let entry: Entry
 
     var body: some View {
+        content.foregroundStyle(entry.palette.inkColor)
+    }
+
+    @ViewBuilder private var content: some View {
         switch (design, family) {
         case (_, .systemExtraLarge):
             HStack(spacing: 0) {
@@ -60,6 +66,14 @@ struct DesignView: View {
         case (.shelf, .systemSmall): SmallShelfView(entry: entry)
         case (.shelf, .systemLarge): ShelfView(entry: entry)
         case (.shelf, _): MediumShelfView(entry: entry)
+        case (.ticket, _): TicketView(entry: entry, family: family)
+        case (.ipod, _): ClickWheelView(entry: entry, family: family)
+        case (.boombox, _): BoomboxView(entry: entry, family: family)
+        case (.cd, _): CDView(entry: entry, family: family)
+        case (.playlists, _): PlaylistsView(entry: entry, family: family)
+        case (.recent, _): RecentView(entry: entry, family: family)
+        case (.queue, _): QueueView(entry: entry, family: family)
+        case (.stats, _): LineupView(entry: entry, family: family)
         }
     }
 

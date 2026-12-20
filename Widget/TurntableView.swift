@@ -17,7 +17,6 @@ struct SmallTurntableView: View {
             .padding(.bottom, 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         }
-        .foregroundStyle(.white)
     }
 }
 
@@ -36,7 +35,6 @@ struct TurntableView: View {
             .padding(.trailing, 16)
             .padding(.leading, 196)
         }
-        .foregroundStyle(.white)
     }
 }
 
@@ -46,6 +44,7 @@ struct LargeTurntableView: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             Deck(entry: entry, center: CGPoint(x: 142, y: 138), radius: 122, pivot: CGPoint(x: 302, y: 42))
+            ExtrasView(entry: entry, size: 30, axis: .vertical).position(x: 316, y: 184)
             HStack(alignment: .center, spacing: 12) {
                 TrackText(entry: entry, titleSize: 16)
                 Spacer(minLength: 0)
@@ -55,7 +54,6 @@ struct LargeTurntableView: View {
             .padding(.bottom, 16)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         }
-        .foregroundStyle(.white)
     }
 }
 

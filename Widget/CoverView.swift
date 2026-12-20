@@ -14,13 +14,18 @@ struct CoverView: View {
                 TrackText(entry: entry)
                 Spacer(minLength: 6)
                 ProgressBar(entry: entry, color: entry.palette.accentColor).padding(.bottom, 8)
-                ControlsView(entry: entry).frame(maxWidth: .infinity)
+                HStack(spacing: 0) {
+                    ExtrasView(entry: entry, parts: [.shuffle], size: 24)
+                    Spacer(minLength: 0)
+                    ControlsView(entry: entry, size: 34, spacing: 0)
+                    Spacer(minLength: 0)
+                    ExtrasView(entry: entry, parts: [.like], size: 24)
+                }
             }
             .padding(.vertical, 16)
             .padding(.leading, 4)
             .padding(.trailing, 18)
         }
-        .foregroundStyle(.white)
     }
 }
 
@@ -37,7 +42,6 @@ struct SmallCoverView: View {
                 }
                 .padding(13)
             }
-            .foregroundStyle(.white)
     }
 }
 
@@ -45,7 +49,7 @@ struct LargeCoverView: View {
     let entry: Entry
 
     var body: some View {
-        FadedCover(entry: entry, clearUntil: 0.45, solidFrom: 0.78)
+        FadedCover(entry: entry, clearUntil: 0.38, solidFrom: 0.74)
             .overlay(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .bottom, spacing: 12) {
@@ -54,10 +58,11 @@ struct LargeCoverView: View {
                         ControlsView(entry: entry, size: 42, spacing: 2)
                     }
                     ProgressBar(entry: entry, color: entry.palette.accentColor)
+                    ExtrasView(entry: entry).frame(maxWidth: .infinity).padding(.vertical, -6)
                 }
-                .padding(20)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 14)
             }
-            .foregroundStyle(.white)
     }
 }
 

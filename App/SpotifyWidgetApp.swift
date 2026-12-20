@@ -22,8 +22,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        bridge.onChange = { [account] in account.showAlbum(of: $0) }
+        bridge.onChange = { [account] in account.songChanged(to: $0) }
         bridge.onPageRequest = { [account] in account.turnPage($0) }
+        bridge.onLike = { [account] in account.toggleLike() }
         bridge.start()
         account.start()
     }

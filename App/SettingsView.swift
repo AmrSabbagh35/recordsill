@@ -31,6 +31,10 @@ struct SettingsView: View {
                 if let message = account.message {
                     Text(message).foregroundStyle(.red)
                 }
+                if account.needsReconnect {
+                    Text("Likes, playlists, recently played, up next and top artists need more access. Connect again to allow it.")
+                    Button("Connect Again…") { account.connect() }
+                }
                 if account.status == .connected {
                     HStack {
                         Button("Refresh Library") { account.sync() }.disabled(account.isSyncing)
@@ -42,7 +46,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460, height: 340)
+        .frame(width: 460, height: 420)
     }
 
     private var statusText: String {

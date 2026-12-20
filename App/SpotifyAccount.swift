@@ -19,7 +19,12 @@ final class SpotifyAccount: ObservableObject {
     private var access: (token: String, expires: Date)?
     private var timer: Timer?
     private var current = NowPlaying.stopped
-    private var albumTask: Task<Void, Never>?
+    private var detailsTask: Task<Void, Never>?
+    /// Whether the current song is liked; nil while unknown.
+    @Published private(set) var isLiked: Bool?
+    @Published private var hasExtraAccess = UserDefaults.standard.bool(forKey: "hasExtraAccess") {
+        didSet { UserDefaults.standard.set(hasExtraAccess, forKey: "hasExtraAccess") }
+    }
 
     /// Spotify client IDs are 32 hexadecimal characters.
     var clientIDIsValid: Bool { clientID.wholeMatch(of: /[0-9a-fA-F]{32}/) != nil }
@@ -49,7 +54,8 @@ final class SpotifyAccount: ObservableObject {
         guard let login, value("state") == login.state else { return }
         self.login = nil
         guard let code = value("code") else {
-            status = .disconnected
+            // Cancelling a reconnect leaves the earlier login working.
+            status = SharedStore.loadLibrary() == nil ? .disconnected : .connected
             message = "Spotify login was cancelled."
             return
         }
@@ -59,7 +65,7 @@ final class SpotifyAccount: ObservableObject {
                 status = .connected
                 sync()
             } catch {
-                status = .disconnected
+                status = SharedStore.loadLibrary() == nil ? .disconnected : .connected
                 message = error.localizedDescription
             }
         }
@@ -68,11 +74,16 @@ final class SpotifyAccount: ObservableObject {
     func disconnect() {
         Keychain.delete()
         access = nil
+        hasExtraAccess = false
+        isLiked = nil
         status = .disconnected
         message = nil
         SharedStore.removeAccountData()
         WidgetCenter.shared.reloadAllTimelines()
     }
+
+    /// Signs in from before the extra features lack the access they need.
+    var needsReconnect: Bool { status == .connected && !hasExtraAccess }
 
     func sync() {
         guard status == .connected, !isSyncing else { return }
@@ -83,14 +94,18 @@ final class SpotifyAccount: ObservableObject {
                 let token = try await accessToken()
                 async let albums = SpotifyAPI.savedAlbums(token: token)
                 async let tracks = SpotifyAPI.likedTracks(token: token)
-                let library = try await Library(albums: items(from: albums), tracks: items(from: tracks))
+                let library = try await Library(albums: download(albums), tracks: download(tracks))
+                let collections = try await collections(token: token)
                 guard status == .connected else { return }
                 message = nil
-                showAlbum(of: current)
-                log.notice("Synced \(library.albums.count) albums, \(library.tracks.count) tracks")
-                guard library != SharedStore.loadLibrary() else { return }
-                try SharedStore.saveLibrary(library)
-                WidgetCenter.shared.reloadAllTimelines()
+                log.notice("Synced \(library.albums.count) albums, \(library.tracks.count) tracks, \(collections?.playlists?.count ?? -1) playlists, \(collections?.recent?.count ?? -1) recent, \(collections?.topArtists?.count ?? -1) top artists, \(collections?.topTracks?.count ?? -1) top tracks")
+                let changed = library != SharedStore.loadLibrary() || collections != SharedStore.loadCollections()
+                if changed {
+                    try SharedStore.saveLibrary(library)
+                    if let collections { try SharedStore.saveCollections(collections) }
+                    WidgetCenter.shared.reloadAllTimelines()
+                }
+                songChanged(to: current, force: true)
             } catch {
                 log.error("Sync failed: \(error.localizedDescription, privacy: .public)")
                 if case SpotifyAPI.Failure.loginExpired = error { disconnect() }
@@ -99,27 +114,89 @@ final class SpotifyAccount: ObservableObject {
         }
     }
 
-    /// Keeps the track list on the album of the current song.
-    func showAlbum(of state: NowPlaying) {
+    private func collections(token: String) async throws -> Collections? {
+        guard hasExtraAccess else { return nil }
+        async let playlists = available("playlists") { try await SpotifyAPI.playlists(token: token) }
+        async let recent = available("recently played") { try await SpotifyAPI.recentAlbums(token: token) }
+        async let artists = available("top artists") { try await SpotifyAPI.top("artists", token: token) }
+        async let tracks = available("top tracks") { try await SpotifyAPI.top("tracks", token: token) }
+        return try await Collections(playlists: items(from: playlists), recent: items(from: recent),
+                                     topArtists: items(from: artists), topTracks: items(from: tracks))
+    }
+
+    /// Nil when Spotify refuses one feature, so the others still work.
+    private func available<T>(_ name: String, _ load: () async throws -> T) async throws -> T? {
+        do {
+            return try await load()
+        } catch let error as SpotifyAPI.Failure {
+            if case .loginExpired = error { throw error }
+            log.error("No \(name, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            return nil
+        } catch let error as DecodingError {
+            log.error("Unexpected answer for \(name, privacy: .public): \(String(describing: error), privacy: .public)")
+            return nil
+        }
+    }
+
+    /// Loads what the widgets show about a song: its album, like and queue.
+    func songChanged(to state: NowPlaying, force: Bool = false) {
         let trackChanged = state.trackID != current.trackID
         current = state
-        guard status == .connected, state.status != .stopped else { return }
-        if var album = SharedStore.loadAlbum(), album.matches(state) {
-            guard trackChanged, album.pageShift != 0 else { return }
-            album.pageShift = 0
-            publish(album)
-            return
+        guard status == .connected, state.status != .stopped, trackChanged || force else { return }
+
+        var album = SharedStore.loadAlbum().flatMap { $0.matches(state) ? $0 : nil }
+        if trackChanged, album != nil, album?.pageShift != 0 {
+            album?.pageShift = 0
+            publish(album!)
         }
-        albumTask?.cancel()
-        albumTask = Task {
+        detailsTask?.cancel()
+        detailsTask = Task {
+            // Skipping quickly through songs should not load each one.
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
             do {
-                let album = try await SpotifyAPI.album(ofTrack: state.trackID, token: accessToken())
-                guard let album, !Task.isCancelled, status == .connected else { return }
-                log.notice("Album has \(album.tracks.count) tracks, contains current song: \(album.matches(state))")
-                publish(album)
+                let token = try await accessToken()
+                var details = SongDetails(trackID: state.trackID)
+                var newAlbum: Album?
+                if album == nil { newAlbum = try await available("album") { try await SpotifyAPI.album(ofTrack: state.trackID, token: token) } ?? nil }
+                if hasExtraAccess {
+                    async let liked = available("like") { try await SpotifyAPI.isLiked(state.trackID, token: token) }
+                    async let queue = available("queue") { try await SpotifyAPI.queue(token: token) }
+                    details.isLiked = try await liked
+                    details.queue = try await queue?.map { .init(uri: $0.uri, title: $0.name, artist: $0.artistNames) }
+                }
+                guard !Task.isCancelled, status == .connected else { return }
+                log.notice("Song details: album \((newAlbum ?? album)?.tracks.count ?? 0) tracks, liked \(details.isLiked.map(String.init) ?? "unknown", privacy: .public), queue \(details.queue?.count ?? -1)")
+                guard newAlbum != nil || details != SharedStore.loadDetails() else { return }
+                if let newAlbum { try SharedStore.saveAlbum(newAlbum) }
+                try SharedStore.saveDetails(details)
+                isLiked = details.isLiked
+                WidgetCenter.shared.reloadAllTimelines()
             } catch {
                 guard !Task.isCancelled else { return }
-                log.error("Could not load the album: \(error.localizedDescription, privacy: .public)")
+                log.error("Could not load song details: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    /// Shows the new state at once, and takes it back if Spotify refuses.
+    func toggleLike() {
+        guard status == .connected, hasExtraAccess, current.status != .stopped,
+              var details = SharedStore.loadDetails(), details.trackID == current.trackID, let wasLiked = details.isLiked else { return }
+        func show(_ liked: Bool) {
+            details.isLiked = liked
+            isLiked = liked
+            try? SharedStore.saveDetails(details)
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+        show(!wasLiked)
+        Task {
+            do {
+                try await SpotifyAPI.setLiked(!wasLiked, details.trackID, token: accessToken())
+                log.notice("Liked: \(!wasLiked)")
+            } catch {
+                log.error("Could not change the like: \(error.localizedDescription, privacy: .public)")
+                if SharedStore.loadDetails()?.trackID == details.trackID { show(wasLiked) }
             }
         }
     }
@@ -135,7 +212,12 @@ final class SpotifyAccount: ObservableObject {
         WidgetCenter.shared.reloadAllTimelines()
     }
 
-    private func items(from remote: [SpotifyAPI.RemoteItem]) async -> [Library.Item] {
+    private func items(from remote: [SpotifyAPI.RemoteItem]?) async -> [Library.Item]? {
+        guard let remote else { return nil }
+        return await download(remote)
+    }
+
+    private func download(_ remote: [SpotifyAPI.RemoteItem]) async -> [Library.Item] {
         var result: [Library.Item] = []
         for item in remote {
             let artwork: ArtworkCache.Artwork? = if let url = item.coverURL { await ArtworkCache.artwork(for: url, maxPixels: 360) } else { nil }
@@ -158,6 +240,9 @@ final class SpotifyAccount: ObservableObject {
     /// Spotify may replace the refresh token on every use, so always keep the newest.
     private func store(_ tokens: SpotifyAPI.Tokens) async throws {
         access = (tokens.access_token, .now.addingTimeInterval(tokens.expires_in - 60))
+        if let scope = tokens.scope {
+            hasExtraAccess = Set(SpotifyAPI.extraScopes).isSubset(of: scope.split(separator: " ").map(String.init))
+        }
         guard let refreshToken = tokens.refresh_token else { return }
         let saved = await Task.detached { Keychain.save(refreshToken) }.value
         if !saved { log.error("Could not save the login to the keychain") }

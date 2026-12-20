@@ -12,6 +12,7 @@ final class SpotifyBridge: ObservableObject {
     }
     var onChange: ((NowPlaying) -> Void)?
     var onPageRequest: ((PageRequest) -> Void)?
+    var onLike: (() -> Void)?
     @Published private(set) var permission = Permission.unknown
 
     private let log = Logger(subsystem: Identifiers.hostApp, category: "bridge")
@@ -79,24 +80,48 @@ final class SpotifyBridge: ObservableObject {
 
     @objc private func commandReceived(_ note: Notification) {
         guard let command = PlaybackCommand.allCases.first(where: { $0.notification == note.name }) else { return }
+        perform(command)
+    }
+
+    func perform(_ command: PlaybackCommand) {
         log.notice("Command \(command.rawValue, privacy: .public)")
+        if command == .like { onLike?(); return }
         guard spotifyIsRunning else { return openSpotify() }
         guard permission == .granted else { return requestPermission() }
-        let verb = switch command {
+        let action = switch command {
         case .playPause: "playpause"
         case .next: "next track"
         case .previous: "previous track"
+        case .shuffle: "set shuffling to not shuffling"
+        case .repeat: "set repeating to not repeating"
+        case .volumeUp: "set sound volume to \(min((state.volume ?? 50) + 10, 100))"
+        case .volumeDown: "set sound volume to \(max((state.volume ?? 50) - 10, 0))"
+        case .like: ""
         }
-        _ = runScript("tell application id \"\(Identifiers.spotify)\" to \(verb)")
-        // Spotify announces the change itself, which replaces this refresh.
-        // Reading any sooner would publish the old state.
-        scheduleRefresh(after: .milliseconds(1200))
+        // A block, not a one-line tell, so that "shuffling" is read from Spotify.
+        _ = runScript("tell application id \"\(Identifiers.spotify)\"\n\(action)\nend tell")
+        switch command {
+        case .playPause, .next, .previous:
+            // Spotify announces the change itself, which replaces this refresh.
+            // Reading any sooner would publish the old state.
+            scheduleRefresh(after: .milliseconds(1200))
+        default:
+            // Spotify stays silent about these.
+            scheduleRefresh(after: .milliseconds(150))
+        }
     }
 
     @objc private func playItemRequested(_ note: Notification) {
         // Any process can post this, so only accept items the widgets show.
         guard let uri = note.object as? String,
-              SharedStore.loadLibrary()?.contains(uri: uri) == true || albumContaining(uri) != nil else { return }
+              SharedStore.loadLibrary()?.contains(uri: uri) == true || albumContaining(uri) != nil
+                || SharedStore.loadCollections()?.all.contains(where: { $0.uri == uri }) == true
+                || SharedStore.loadDetails()?.queue?.contains(where: { $0.uri == uri }) == true else { return }
+        playItem(uri)
+    }
+
+    /// Plays an album, playlist, artist or song, opening Spotify if needed.
+    func playItem(_ uri: String) {
         log.notice("Play \(uri, privacy: .public)")
         if spotifyIsRunning, permission == .granted {
             play(uri)
@@ -179,7 +204,9 @@ final class SpotifyBridge: ObservableObject {
         do {
             try SharedStore.save(next)
             state = next
-            ArtworkCache.prune(inUse: (SharedStore.loadLibrary()?.artworkFiles ?? []).union([next.artworkFile].compactMap { $0 }))
+            ArtworkCache.prune(inUse: (SharedStore.loadLibrary()?.artworkFiles ?? [])
+                .union(SharedStore.loadCollections()?.artworkFiles ?? [])
+                .union([next.artworkFile].compactMap { $0 }))
             WidgetCenter.shared.reloadAllTimelines()
             log.notice("Published \(next.status.rawValue, privacy: .public), artwork: \(next.artworkFile != nil)")
         } catch {
@@ -198,17 +225,20 @@ final class SpotifyBridge: ObservableObject {
                 return {"stopped"}
             end if
             set t to current track
-            return {s, id of t, name of t, artist of t, album of t, artwork url of t, player position, duration of t}
+            return {s, id of t, name of t, artist of t, album of t, artwork url of t, player position, duration of t, shuffling, repeating, sound volume}
         end tell
         """
         guard let result = runScript(source), result.numberOfItems > 0 else { return nil }
         func item(_ index: Int) -> String { result.atIndex(index)?.stringValue ?? "" }
-        guard result.numberOfItems == 8, let status = NowPlaying.Status(rawValue: item(1)) else { return (.stopped, nil) }
+        guard result.numberOfItems == 11, let status = NowPlaying.Status(rawValue: item(1)) else { return (.stopped, nil) }
         var track = NowPlaying(status: status, trackID: item(2), title: item(3), artist: item(4), album: item(5))
         track.position = result.atIndex(7)?.doubleValue
         // Spotify's dictionary says seconds, but it reports milliseconds.
         track.duration = result.atIndex(8).map { $0.doubleValue / 1000 }
         track.asOf = .now
+        track.isShuffling = result.atIndex(9)?.booleanValue
+        track.isRepeating = result.atIndex(10)?.booleanValue
+        track.volume = result.atIndex(11).map { Int($0.int32Value) }
         return (track, URL(string: item(6)))
     }
 

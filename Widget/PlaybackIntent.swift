@@ -53,11 +53,11 @@ struct TurnPageIntent: AppIntent {
 /// Posts a request and waits briefly for the host app to publish a new state,
 /// because WidgetKit redraws the widget as soon as the intent returns.
 private func askHostApp(_ name: Notification.Name, object: String? = nil) async throws {
-    let before = (SharedStore.load(), SharedStore.loadAlbum())
+    let before = (SharedStore.load(), SharedStore.loadAlbum(), SharedStore.loadDetails())
     DistributedNotificationCenter.default().postNotificationName(
         name, object: object, userInfo: nil, deliverImmediately: true)
     for _ in 0..<20 {
         try await Task.sleep(for: .milliseconds(100))
-        if (SharedStore.load(), SharedStore.loadAlbum()) != before { break }
+        if (SharedStore.load(), SharedStore.loadAlbum(), SharedStore.loadDetails()) != before { break }
     }
 }

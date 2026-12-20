@@ -17,6 +17,10 @@ struct NowPlaying: Codable, Equatable {
     var position: Double?
     var duration: Double?
     var asOf: Date?
+    var isShuffling: Bool?
+    var isRepeating: Bool?
+    /// 0...100
+    var volume: Int?
 
     static let stopped = NowPlaying(status: .stopped)
 
@@ -46,9 +50,12 @@ struct NowPlaying: Codable, Equatable {
             var copy = state
             copy.position = nil
             copy.asOf = nil
+            copy.volume = nil
             return copy
         }
         guard withoutTime(self) == withoutTime(other) else { return false }
+        // Spotify often reports a volume one lower than the one it was given.
+        guard abs((volume ?? 0) - (other.volume ?? 0)) < 2 else { return false }
         if status == .playing, let a = startDate, let b = other.startDate { return abs(a.timeIntervalSince(b)) < 2 }
         return abs((position ?? 0) - (other.position ?? 0)) < 2
     }
@@ -88,6 +95,8 @@ enum SharedStore {
     private static let stateURL = directory.appendingPathComponent("now-playing.json")
     private static let libraryURL = directory.appendingPathComponent("library.json")
     private static let albumURL = directory.appendingPathComponent("album.json")
+    private static let collectionsURL = directory.appendingPathComponent("collections.json")
+    private static let detailsURL = directory.appendingPathComponent("song.json")
 
     static func load() -> NowPlaying? { read(stateURL) }
     static func save(_ state: NowPlaying) throws { try write(state, to: stateURL) }
@@ -98,9 +107,15 @@ enum SharedStore {
     static func loadAlbum() -> Album? { read(albumURL) }
     static func saveAlbum(_ album: Album) throws { try write(album, to: albumURL) }
 
+    static func loadCollections() -> Collections? { read(collectionsURL) }
+    static func saveCollections(_ collections: Collections) throws { try write(collections, to: collectionsURL) }
+
+    static func loadDetails() -> SongDetails? { read(detailsURL) }
+    static func saveDetails(_ details: SongDetails) throws { try write(details, to: detailsURL) }
+
     /// Forgets everything that came from the user's account.
     static func removeAccountData() {
-        for url in [libraryURL, albumURL] { try? FileManager.default.removeItem(at: url) }
+        for url in [libraryURL, albumURL, collectionsURL, detailsURL] { try? FileManager.default.removeItem(at: url) }
     }
 
     private static func read<T: Decodable>(_ url: URL) -> T? {
@@ -118,7 +133,7 @@ enum SharedStore {
 /// notifications, which a sandboxed process may post if they carry no payload,
 /// so each command has its own name.
 enum PlaybackCommand: String, CaseIterable {
-    case playPause, next, previous
+    case playPause, next, previous, shuffle, `repeat`, volumeUp, volumeDown, like
 
     var notification: Notification.Name { .init("dev.amr.spotifywidget.command.\(rawValue)") }
 }

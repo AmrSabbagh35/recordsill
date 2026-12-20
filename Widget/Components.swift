@@ -8,6 +8,8 @@ extension Color {
 extension Palette {
     var baseColor: Color { Color(rgb: base) }
     var accentColor: Color { Color(rgb: accent) }
+    /// Text colour for the background.
+    var inkColor: Color { Self.contrast(base, [1, 1, 1]) >= 4.5 ? .white : Color(white: 0.1) }
     /// Black or white, whichever reads better on the accent.
     var onAccent: Color {
         Self.contrast(accent, [0.07, 0.07, 0.07]) >= Self.contrast(accent, [1, 1, 1]) ? Color(white: 0.07) : .white
@@ -83,7 +85,7 @@ struct ControlsView: View {
     let entry: Entry
     var size: CGFloat = 36
     var spacing: CGFloat = 8
-    var foreground: Color = .white
+    var foreground: Color?
     var playFill: Color?
     var playForeground: Color?
 
@@ -100,7 +102,7 @@ struct ControlsView: View {
         Button(intent: PlaybackIntent(command)) {
             Image(systemName: symbol)
                 .font(.system(size: size * 0.38, weight: .semibold))
-                .foregroundStyle(foreground.opacity(entry.isStopped ? 0.35 : 1))
+                .foregroundStyle((foreground ?? entry.palette.inkColor).opacity(entry.isStopped ? 0.35 : 1))
                 .frame(width: size * 0.9, height: size)
                 .contentShape(Rectangle())
         }
@@ -130,11 +132,60 @@ struct PlayButton: View {
     }
 }
 
+/// Shuffle, repeat, volume and like. Active ones take the accent colour;
+/// ones that cannot work right now are dimmed.
+struct ExtrasView: View {
+    enum Part { case shuffle, `repeat`, volume, like }
+
+    let entry: Entry
+    var parts: [Part] = [.shuffle, .repeat, .volume, .like]
+    var size: CGFloat = 28
+    var axis = Axis.horizontal
+    var foreground: Color?
+    var active: Color?
+
+    var body: some View {
+        let layout = axis == .horizontal ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+        layout {
+            ForEach(parts, id: \.self) { part in
+                switch part {
+                case .shuffle:
+                    button(.shuffle, "shuffle", entry.state.isShuffling == true ? "Turn shuffle off" : "Turn shuffle on",
+                           isOn: entry.state.isShuffling, isEnabled: !entry.isStopped)
+                case .repeat:
+                    button(.repeat, "repeat", entry.state.isRepeating == true ? "Turn repeat off" : "Turn repeat on",
+                           isOn: entry.state.isRepeating, isEnabled: !entry.isStopped)
+                case .volume:
+                    button(.volumeDown, "speaker.minus.fill", "Volume down", isOn: false, isEnabled: !entry.isStopped && entry.state.volume != 0)
+                    button(.volumeUp, "speaker.plus.fill", "Volume up", isOn: false, isEnabled: !entry.isStopped && (entry.state.volume ?? 0) < 99)
+                case .like:
+                    button(.like, entry.isLiked == true ? "heart.fill" : "heart", entry.isLiked == true ? "Remove from Liked Songs" : "Save to Liked Songs",
+                           isOn: entry.isLiked, isEnabled: entry.isLiked != nil)
+                }
+            }
+        }
+    }
+
+    private func button(_ command: PlaybackCommand, _ symbol: String, _ label: String, isOn: Bool?, isEnabled: Bool) -> some View {
+        Button(intent: PlaybackIntent(command)) {
+            Image(systemName: symbol)
+                .font(.system(size: size * 0.46, weight: .semibold))
+                .foregroundStyle(isOn == true ? active ?? entry.palette.accentColor : (foreground ?? entry.palette.inkColor).opacity(isEnabled ? 0.85 : 0.3))
+                .frame(width: size, height: size)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .accessibilityLabel(label)
+    }
+}
+
+/// Moves by itself while playing: the system animates the timer interval.
 struct ProgressBar: View {
     @Environment(\.progressDrawing) private var drawing
     let entry: Entry
     let color: Color
-    var track = Color.white.opacity(0.2)
+    var track: Color?
 
     var body: some View {
         Group {
@@ -148,7 +199,7 @@ struct ProgressBar: View {
                     .scaleEffect(y: 0.62)
             } else {
                 GeometryReader { area in
-                    Capsule().fill(track)
+                    Capsule().fill(track ?? entry.palette.inkColor.opacity(0.2))
                     if !entry.isStopped {
                         Capsule().fill(color).frame(width: max(5, area.size.width * entry.progress))
                     }
@@ -188,7 +239,6 @@ struct MessageView: View {
             Text(detail).font(.system(size: 12)).opacity(0.8)
         }
         .multilineTextAlignment(.center)
-        .foregroundStyle(.white)
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -218,6 +268,28 @@ struct LibraryGate<Content: View>: View {
     private var connect: some View { MessageView(title: "Add your albums", detail: "Click to connect Spotify") }
 }
 
+/// Shows a list from the account, or explains why there is none.
+struct CollectionGate<Content: View>: View {
+    @Environment(\.progressDrawing) private var drawing
+    let entry: Entry
+    let items: [Library.Item]?
+    @ViewBuilder let content: ([Library.Item]) -> Content
+
+    var body: some View {
+        if entry.library == nil {
+            LibraryGate(library: nil) { _ in EmptyView() }
+        } else if let items {
+            if items.isEmpty { MessageView(title: "Nothing here yet", detail: "Listen to more in Spotify") } else { content(items) }
+        } else if drawing == .snapshot {
+            reconnect
+        } else {
+            Link(destination: URL(string: "spotifywidget://settings")!) { reconnect }
+        }
+    }
+
+    private var reconnect: some View { MessageView(title: "More access needed", detail: "Click to connect again") }
+}
+
 /// A cover that plays its album.
 struct AlbumButton<Content: View>: View {
     let album: Library.Item
@@ -226,6 +298,6 @@ struct AlbumButton<Content: View>: View {
     var body: some View {
         Button(intent: PlayItemIntent(uri: album.uri), label: content)
             .buttonStyle(.plain)
-            .accessibilityLabel("Play album \(album.title) by \(album.artist)")
+            .accessibilityLabel(album.artist.isEmpty ? "Play \(album.title)" : "Play \(album.title) by \(album.artist)")
     }
 }
