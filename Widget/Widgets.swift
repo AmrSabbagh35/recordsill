@@ -9,6 +9,12 @@ import WidgetKit
 protocol DesignIntent: WidgetConfigurationIntent {
     var design: Design { get }
     var colour: ColourMode { get }
+    /// Only designs that list albums or playlists use these.
+    var pinned: [MusicEntity]? { get }
+}
+
+extension DesignIntent {
+    var pinnedIDs: [String] { (pinned ?? []).map(\.id) }
 }
 
 // The menu's starting value belongs to the intent type, hence one per design.
@@ -16,76 +22,139 @@ struct TracksIntent: DesignIntent {
     static let title: LocalizedStringResource = "Choose Design"
     @Parameter(title: "Design", default: .tracks) var design: Design
     @Parameter(title: "Colours", default: .match) var colour: ColourMode
+    @Parameter(title: "Favourites") var pinned: [MusicEntity]?
 }
 struct ShelfIntent: DesignIntent {
     static let title: LocalizedStringResource = "Choose Design"
     @Parameter(title: "Design", default: .shelf) var design: Design
     @Parameter(title: "Colours", default: .match) var colour: ColourMode
+    @Parameter(title: "Favourites") var pinned: [MusicEntity]?
 }
 struct CoverIntent: DesignIntent {
     static let title: LocalizedStringResource = "Choose Design"
     @Parameter(title: "Design", default: .cover) var design: Design
     @Parameter(title: "Colours", default: .match) var colour: ColourMode
+    @Parameter(title: "Favourites") var pinned: [MusicEntity]?
 }
 struct TurntableIntent: DesignIntent {
     static let title: LocalizedStringResource = "Choose Design"
     @Parameter(title: "Design", default: .turntable) var design: Design
     @Parameter(title: "Colours", default: .match) var colour: ColourMode
+    @Parameter(title: "Favourites") var pinned: [MusicEntity]?
 }
 struct CassetteIntent: DesignIntent {
     static let title: LocalizedStringResource = "Choose Design"
     @Parameter(title: "Design", default: .cassette) var design: Design
     @Parameter(title: "Colours", default: .match) var colour: ColourMode
+    @Parameter(title: "Favourites") var pinned: [MusicEntity]?
 }
 struct PosterIntent: DesignIntent {
     static let title: LocalizedStringResource = "Choose Design"
     @Parameter(title: "Design", default: .poster) var design: Design
     @Parameter(title: "Colours", default: .match) var colour: ColourMode
+    @Parameter(title: "Favourites") var pinned: [MusicEntity]?
 }
 struct SpinesIntent: DesignIntent {
     static let title: LocalizedStringResource = "Choose Design"
     @Parameter(title: "Design", default: .spines) var design: Design
     @Parameter(title: "Colours", default: .match) var colour: ColourMode
+    @Parameter(title: "Favourites") var pinned: [MusicEntity]?
 }
 struct TicketIntent: DesignIntent {
     static let title: LocalizedStringResource = "Choose Design"
     @Parameter(title: "Design", default: .ticket) var design: Design
     @Parameter(title: "Colours", default: .match) var colour: ColourMode
+    @Parameter(title: "Favourites") var pinned: [MusicEntity]?
 }
 struct ClickWheelIntent: DesignIntent {
     static let title: LocalizedStringResource = "Choose Design"
     @Parameter(title: "Design", default: .ipod) var design: Design
     @Parameter(title: "Colours", default: .match) var colour: ColourMode
+    @Parameter(title: "Favourites") var pinned: [MusicEntity]?
 }
 struct BoomboxIntent: DesignIntent {
     static let title: LocalizedStringResource = "Choose Design"
     @Parameter(title: "Design", default: .boombox) var design: Design
     @Parameter(title: "Colours", default: .match) var colour: ColourMode
+    @Parameter(title: "Favourites") var pinned: [MusicEntity]?
 }
 struct CDIntent: DesignIntent {
     static let title: LocalizedStringResource = "Choose Design"
     @Parameter(title: "Design", default: .cd) var design: Design
     @Parameter(title: "Colours", default: .match) var colour: ColourMode
+    @Parameter(title: "Favourites") var pinned: [MusicEntity]?
 }
 struct PlaylistsIntent: DesignIntent {
     static let title: LocalizedStringResource = "Choose Design"
     @Parameter(title: "Design", default: .playlists) var design: Design
     @Parameter(title: "Colours", default: .match) var colour: ColourMode
+    @Parameter(title: "Favourites") var pinned: [MusicEntity]?
 }
 struct RecentIntent: DesignIntent {
     static let title: LocalizedStringResource = "Choose Design"
     @Parameter(title: "Design", default: .recent) var design: Design
     @Parameter(title: "Colours", default: .match) var colour: ColourMode
+    @Parameter(title: "Favourites") var pinned: [MusicEntity]?
 }
 struct QueueIntent: DesignIntent {
     static let title: LocalizedStringResource = "Choose Design"
     @Parameter(title: "Design", default: .queue) var design: Design
     @Parameter(title: "Colours", default: .match) var colour: ColourMode
+    @Parameter(title: "Favourites") var pinned: [MusicEntity]?
 }
 struct StatsIntent: DesignIntent {
     static let title: LocalizedStringResource = "Choose Design"
     @Parameter(title: "Design", default: .stats) var design: Design
     @Parameter(title: "Colours", default: .match) var colour: ColourMode
+    @Parameter(title: "Favourites") var pinned: [MusicEntity]?
+}
+struct MosaicIntent: DesignIntent {
+    static let title: LocalizedStringResource = "Choose Design"
+    @Parameter(title: "Design", default: .mosaic) var design: Design
+    @Parameter(title: "Colours", default: .match) var colour: ColourMode
+    @Parameter(title: "Favourites") var pinned: [MusicEntity]?
+}
+struct JukeboxIntent: DesignIntent {
+    static let title: LocalizedStringResource = "Choose Design"
+    @Parameter(title: "Design", default: .jukebox) var design: Design
+    @Parameter(title: "Colours", default: .match) var colour: ColourMode
+    @Parameter(title: "Favourites") var pinned: [MusicEntity]?
+}
+struct RadioIntent: DesignIntent {
+    static let title: LocalizedStringResource = "Choose Design"
+    @Parameter(title: "Design", default: .radio) var design: Design
+    @Parameter(title: "Colours", default: .match) var colour: ColourMode
+    @Parameter(title: "Favourites") var pinned: [MusicEntity]?
+}
+struct FilmIntent: DesignIntent {
+    static let title: LocalizedStringResource = "Choose Design"
+    @Parameter(title: "Design", default: .film) var design: Design
+    @Parameter(title: "Colours", default: .match) var colour: ColourMode
+    @Parameter(title: "Favourites") var pinned: [MusicEntity]?
+}
+struct NewspaperIntent: DesignIntent {
+    static let title: LocalizedStringResource = "Choose Design"
+    @Parameter(title: "Design", default: .newspaper) var design: Design
+    @Parameter(title: "Colours", default: .match) var colour: ColourMode
+    @Parameter(title: "Favourites") var pinned: [MusicEntity]?
+}
+struct MinimalIntent: DesignIntent {
+    static let title: LocalizedStringResource = "Choose Design"
+    @Parameter(title: "Design", default: .minimal) var design: Design
+    @Parameter(title: "Colours", default: .match) var colour: ColourMode
+    @Parameter(title: "Favourites") var pinned: [MusicEntity]?
+}
+struct ClockIntent: DesignIntent {
+    static let title: LocalizedStringResource = "Choose Design"
+    @Parameter(title: "Design", default: .clock) var design: Design
+    @Parameter(title: "Colours", default: .match) var colour: ColourMode
+    @Parameter(title: "Favourites") var pinned: [MusicEntity]?
+}
+struct DiaryIntent: DesignIntent {
+    static let title: LocalizedStringResource = "Choose Design"
+    @Parameter(title: "Design", default: .diary) var design: Design
+    @Parameter(title: "Colours", default: .match) var colour: ColourMode
+    @Parameter(title: "Favourites") var pinned: [MusicEntity]?
 }
 
 private func designWidget<Intent: DesignIntent>(
@@ -203,6 +272,62 @@ struct StatsWidget: Widget {
     }
 }
 
+struct MosaicWidget: Widget {
+    var body: some WidgetConfiguration {
+        designWidget(kind: "MosaicWidget", MosaicIntent.self, name: "Cover Mosaic",
+                     description: "A wall of your saved albums with the current cover lit up.")
+    }
+}
+
+struct JukeboxWidget: Widget {
+    var body: some WidgetConfiguration {
+        designWidget(kind: "JukeboxWidget", JukeboxIntent.self, name: "Jukebox",
+                     description: "Your liked songs on selection cards, A1 to D4.")
+    }
+}
+
+struct RadioWidget: Widget {
+    var body: some WidgetConfiguration {
+        designWidget(kind: "RadioWidget", RadioIntent.self, name: "Radio Dial",
+                     description: "Tune in to your playlists. The needle stands at the one playing.")
+    }
+}
+
+struct FilmWidget: Widget {
+    var body: some WidgetConfiguration {
+        designWidget(kind: "FilmWidget", FilmIntent.self, name: "Film Strip",
+                     description: "Recent albums as frames of film, the current one in the middle.")
+    }
+}
+
+struct NewspaperWidget: Widget {
+    var body: some WidgetConfiguration {
+        designWidget(kind: "NewspaperWidget", NewspaperIntent.self, name: "Newspaper",
+                     description: "The song makes the front page.")
+    }
+}
+
+struct MinimalWidget: Widget {
+    var body: some WidgetConfiguration {
+        designWidget(kind: "MinimalWidget", MinimalIntent.self, name: "Minimal",
+                     description: "Only the words and a thin line. Click anywhere to play or pause.")
+    }
+}
+
+struct ClockWidget: Widget {
+    var body: some WidgetConfiguration {
+        designWidget(kind: "ClockWidget", ClockIntent.self, name: "Clock",
+                     description: "The time in the colours of the music.")
+    }
+}
+
+struct DiaryWidget: Widget {
+    var body: some WidgetConfiguration {
+        designWidget(kind: "DiaryWidget", DiaryIntent.self, name: "Listening Diary",
+                     description: "A calendar where each day wears the cover it heard most.")
+    }
+}
+
 /// The app's first widget, from before designs could be chosen. macOS cannot
 /// give a placed widget a menu afterwards, so this keeps old ones working.
 struct OriginalWidget: Widget {
@@ -269,6 +394,16 @@ private struct WidgetFrame: View {
                                         .frame(width: frame.width, height: frame.height)
                                         .offset(x: frame.minX, y: frame.minY)
                                 }
+                            }
+                        }
+                    }
+                    .overlayPreferenceValue(ClockBounds.self) { place in
+                        GeometryReader { area in
+                            if let place {
+                                let frame = area[place.bounds]
+                                LiveTime(size: place.size).foregroundStyle(.white)
+                                    .frame(width: frame.width, height: frame.height, alignment: .leading)
+                                    .offset(x: frame.minX, y: frame.minY)
                             }
                         }
                     }

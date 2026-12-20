@@ -7,6 +7,7 @@ import WidgetKit
 enum Design: String, AppEnum {
     case tracks, cover, turntable, cassette, poster, spines, shelf
     case ticket, ipod, boombox, cd, playlists, recent, queue, stats
+    case mosaic, jukebox, radio, film, newspaper, minimal, clock, diary
 
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Design"
     static let caseDisplayRepresentations: [Design: DisplayRepresentation] = [
@@ -14,10 +15,14 @@ enum Design: String, AppEnum {
         .poster: "Poster", .spines: "Record Spines", .shelf: "Album Shelf",
         .ticket: "Concert Ticket", .ipod: "Click Wheel", .boombox: "Boombox", .cd: "CD Case",
         .playlists: "Playlists", .recent: "Recently Played", .queue: "Up Next", .stats: "Top Artists",
+        .mosaic: "Cover Mosaic", .jukebox: "Jukebox", .radio: "Radio Dial", .film: "Film Strip",
+        .newspaper: "Newspaper", .minimal: "Minimal", .clock: "Clock", .diary: "Listening Diary",
     ]
 
     /// Designs that draw how far the song has got need entries along the way.
     var followsProgress: Bool { self == .turntable || self == .cassette }
+
+    var showsDate: Bool { [.newspaper, .clock, .diary].contains(self) }
 
     func background(_ palette: Palette) -> Color {
         switch self {
@@ -74,6 +79,14 @@ struct DesignView: View {
         case (.recent, _): RecentView(entry: entry, family: family)
         case (.queue, _): QueueView(entry: entry, family: family)
         case (.stats, _): LineupView(entry: entry, family: family)
+        case (.mosaic, _): MosaicView(entry: entry, family: family)
+        case (.jukebox, _): JukeboxView(entry: entry, family: family)
+        case (.radio, _): RadioView(entry: entry, family: family)
+        case (.film, _): FilmView(entry: entry, family: family)
+        case (.newspaper, _): NewspaperView(entry: entry, family: family)
+        case (.minimal, _): MinimalView(entry: entry, family: family)
+        case (.clock, _): ClockView(entry: entry, family: family)
+        case (.diary, _): DiaryView(entry: entry, family: family)
         }
     }
 

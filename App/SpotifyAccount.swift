@@ -22,6 +22,21 @@ final class SpotifyAccount: ObservableObject {
     private var detailsTask: Task<Void, Never>?
     /// Whether the current song is liked; nil while unknown.
     @Published private(set) var isLiked: Bool?
+    @Published private(set) var diaryDays = SharedStore.loadDiary()?.days.count ?? 0
+    @Published private var playlistsOwned: [Library.Item] = []
+    /// Where the widget's add button puts songs.
+    @Published var quickPlaylist = UserDefaults.standard.string(forKey: "quickPlaylist") {
+        didSet {
+            UserDefaults.standard.set(quickPlaylist, forKey: "quickPlaylist")
+            lastAdded = nil
+            songChanged(to: current, force: true)
+        }
+    }
+    @Published private(set) var canEditPlaylists = UserDefaults.standard.bool(forKey: "canEditPlaylists") {
+        didSet { UserDefaults.standard.set(canEditPlaylists, forKey: "canEditPlaylists") }
+    }
+    /// The last song added, so that adding twice takes a deliberate choice.
+    @Published private(set) var lastAdded: String?
     /// The album of the current song, for the menu bar player.
     @Published private(set) var album: Album?
     @Published private var hasExtraAccess = UserDefaults.standard.bool(forKey: "hasExtraAccess") {
@@ -77,12 +92,92 @@ final class SpotifyAccount: ObservableObject {
         Keychain.delete()
         access = nil
         hasExtraAccess = false
+        canEditPlaylists = false
+        quickPlaylist = nil
+        playlistsOwned = []
+        diaryDays = 0
         isLiked = nil
         album = nil
         status = .disconnected
         message = nil
         SharedStore.removeAccountData()
         WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    /// Playlists the user made, which songs can be added to.
+    var ownPlaylists: [Library.Item] { playlistsOwned }
+
+    func clearDiary() {
+        // Keeps the time of the last play, so old plays are not imported again.
+        guard let last = SharedStore.loadDiary()?.lastPlay else { return }
+        try? SharedStore.saveDiary(Diary(lastPlay: last))
+        diaryDays = 0
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    func search(_ text: String) async throws -> [Library.Item] {
+        guard status == .connected else { return [] }
+        return try await SpotifyAPI.search(text, token: accessToken()).map { .init(uri: $0.uri, title: $0.name, artist: $0.artistNames) }
+    }
+
+    /// Adds the current song, to the chosen playlist unless told otherwise.
+    func addCurrentSong(to playlist: String? = nil) {
+        guard status == .connected, canEditPlaylists, current.status != .stopped, current.trackID.hasPrefix("spotify:track:"),
+              let target = playlist ?? quickPlaylist else { return }
+        let song = current.trackID
+        // A second press of the widget's button should not add it twice.
+        if playlist == nil, SharedStore.loadDetails().map({ $0.trackID == song && $0.isAdded == true }) == true { return }
+        Task {
+            do {
+                try await SpotifyAPI.add(song, toPlaylist: target, token: accessToken())
+                log.notice("Added the song to a playlist")
+                lastAdded = song
+                if target == quickPlaylist, var details = SharedStore.loadDetails(), details.trackID == song {
+                    details.isAdded = true
+                    try SharedStore.saveDetails(details)
+                    WidgetCenter.shared.reloadAllTimelines()
+                }
+            } catch {
+                log.error("Could not add to the playlist: \(error.localizedDescription, privacy: .public)")
+                message = error.localizedDescription
+            }
+        }
+    }
+
+    /// Loads covers for everything that can be picked. The first time takes a
+    /// while, so it runs after the main sync and saves once at the end.
+    private func updateCatalog(playlists: [SpotifyAPI.RemoteItem]?, token: String) async throws {
+        async let albums = available("all albums") { try await SpotifyAPI.savedAlbums(limit: 50, token: token) }
+        async let tracks = available("liked songs") { try await SpotifyAPI.likedTracks(limit: 20, token: token) }
+        async let user = available("profile") { try await SpotifyAPI.userID(token: token) }
+        let old = SharedStore.loadCatalog() ?? Catalog()
+        let userID = try await user
+        playlistsOwned = (playlists ?? []).filter { $0.owner?.id != nil && $0.owner?.id == userID }
+            .map { .init(uri: $0.uri, title: $0.name, artist: "") }
+        let plainTracks = try await tracks?.map { Library.Item(uri: $0.uri, title: $0.name, artist: $0.artistNames) }
+        let catalog = try await Catalog(albums: items(from: albums) ?? old.albums, playlists: items(from: playlists) ?? old.playlists,
+                                        tracks: plainTracks ?? old.tracks)
+        guard status == .connected, catalog != old else { return }
+        try SharedStore.saveCatalog(catalog)
+        log.notice("Catalog: \(catalog.albums.count) albums, \(catalog.playlists.count) playlists, \(catalog.tracks.count) songs")
+        MusicShortcuts.updateAppShortcutParameters()
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    /// Writes plays Spotify has reported since last time into the diary.
+    private func updateDiary(with plays: [SpotifyAPI.Play]) async throws {
+        var diary = SharedStore.loadDiary() ?? Diary()
+        let new = plays.filter { $0.date > diary.lastPlay ?? .distantPast }.sorted { $0.date < $1.date }
+        guard !new.isEmpty else { diaryDays = diary.days.count; return }
+        var albums: [String: Library.Item] = [:]
+        for play in new {
+            if albums[play.album.uri] == nil { albums[play.album.uri] = await download([play.album]).first }
+            guard let item = albums[play.album.uri] else { continue }
+            diary.add(.init(uri: item.uri, title: item.title, artist: item.artist, artworkFile: item.artworkFile, palette: item.palette, plays: 1), at: play.date)
+        }
+        try SharedStore.saveDiary(diary)
+        diaryDays = diary.days.count
+        log.notice("Diary: \(new.count) new plays, \(diary.days.count) days")
     }
 
     /// Signs in from before the extra features lack the access they need.
@@ -98,7 +193,10 @@ final class SpotifyAccount: ObservableObject {
                 async let albums = SpotifyAPI.savedAlbums(token: token)
                 async let tracks = SpotifyAPI.likedTracks(token: token)
                 let library = try await Library(albums: download(albums), tracks: download(tracks))
-                let collections = try await collections(token: token)
+                let plays = hasExtraAccess ? try await available("recently played") { try await SpotifyAPI.recentPlays(token: token) } : nil
+                let playlists = hasExtraAccess ? try await available("playlists") { try await SpotifyAPI.playlists(token: token) } : nil
+                let collections = try await collections(plays: plays, playlists: playlists, token: token)
+                if let plays { try await updateDiary(with: plays) }
                 guard status == .connected else { return }
                 message = nil
                 log.notice("Synced \(library.albums.count) albums, \(library.tracks.count) tracks, \(collections?.playlists?.count ?? -1) playlists, \(collections?.recent?.count ?? -1) recent, \(collections?.topArtists?.count ?? -1) top artists, \(collections?.topTracks?.count ?? -1) top tracks")
@@ -109,6 +207,7 @@ final class SpotifyAccount: ObservableObject {
                     WidgetCenter.shared.reloadAllTimelines()
                 }
                 songChanged(to: current, force: true)
+                try await updateCatalog(playlists: playlists, token: token)
             } catch {
                 log.error("Sync failed: \(error.localizedDescription, privacy: .public)")
                 if case SpotifyAPI.Failure.loginExpired = error { disconnect() }
@@ -117,13 +216,13 @@ final class SpotifyAccount: ObservableObject {
         }
     }
 
-    private func collections(token: String) async throws -> Collections? {
+    private func collections(plays: [SpotifyAPI.Play]?, playlists: [SpotifyAPI.RemoteItem]?, token: String) async throws -> Collections? {
         guard hasExtraAccess else { return nil }
-        async let playlists = available("playlists") { try await SpotifyAPI.playlists(token: token) }
-        async let recent = available("recently played") { try await SpotifyAPI.recentAlbums(token: token) }
+        var seen: Set<String> = []
+        let recent = plays?.map(\.album).filter { seen.insert($0.uri).inserted }.prefix(Collections.count)
         async let artists = available("top artists") { try await SpotifyAPI.top("artists", token: token) }
         async let tracks = available("top tracks") { try await SpotifyAPI.top("tracks", token: token) }
-        return try await Collections(playlists: items(from: playlists), recent: items(from: recent),
+        return try await Collections(playlists: items(from: playlists.map { Array($0.prefix(Collections.count)) }), recent: items(from: recent.map(Array.init)),
                                      topArtists: items(from: artists), topTracks: items(from: tracks))
     }
 
@@ -167,6 +266,9 @@ final class SpotifyAccount: ObservableObject {
                 if hasExtraAccess {
                     async let liked = available("like") { try await SpotifyAPI.isLiked(state.trackID, token: token) }
                     async let queue = available("queue") { try await SpotifyAPI.queue(token: token) }
+                    async let context = available("context") { try await SpotifyAPI.context(token: token) }
+                    details.contextURI = try await context ?? nil
+                    details.isAdded = canEditPlaylists && quickPlaylist != nil ? lastAdded == state.trackID : nil
                     details.isLiked = try await liked
                     details.queue = try await queue?.map { .init(uri: $0.uri, title: $0.name, artist: $0.artistNames) }
                 }
@@ -178,6 +280,7 @@ final class SpotifyAccount: ObservableObject {
                 if let newAlbum { try SharedStore.saveAlbum(newAlbum) }
                 try SharedStore.saveDetails(details)
                 WidgetCenter.shared.reloadAllTimelines()
+                ControlCenter.shared.reloadAllControls()
             } catch {
                 guard !Task.isCancelled else { return }
                 log.error("Could not load song details: \(error.localizedDescription, privacy: .public)")
@@ -190,6 +293,7 @@ final class SpotifyAccount: ObservableObject {
         guard status == .connected, hasExtraAccess, current.status != .stopped,
               var details = SharedStore.loadDetails(), details.trackID == current.trackID, let wasLiked = details.isLiked else { return }
         func show(_ liked: Bool) {
+            defer { ControlCenter.shared.reloadAllControls() }
             details.isLiked = liked
             isLiked = liked
             try? SharedStore.saveDetails(details)
@@ -247,7 +351,9 @@ final class SpotifyAccount: ObservableObject {
     private func store(_ tokens: SpotifyAPI.Tokens) async throws {
         access = (tokens.access_token, .now.addingTimeInterval(tokens.expires_in - 60))
         if let scope = tokens.scope {
-            hasExtraAccess = Set(SpotifyAPI.extraScopes).isSubset(of: scope.split(separator: " ").map(String.init))
+            let granted = Set(scope.split(separator: " ").map(String.init))
+            hasExtraAccess = granted.isSuperset(of: SpotifyAPI.extraScopes)
+            canEditPlaylists = granted.isSuperset(of: SpotifyAPI.playlistScopes)
         }
         guard let refreshToken = tokens.refresh_token else { return }
         let saved = await Task.detached { Keychain.save(refreshToken) }.value

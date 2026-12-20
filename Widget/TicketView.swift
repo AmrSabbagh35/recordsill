@@ -84,7 +84,7 @@ struct TicketView: View {
                 HStack {
                     controls(size: 34)
                     Spacer(minLength: 0)
-                    ExtrasView(entry: entry, foreground: entry.palette.onAccent, active: entry.palette.onAccent)
+                    ExtrasView(entry: entry, size: 26, foreground: entry.palette.onAccent, active: entry.palette.onAccent)
                 }
             }
             .padding(.horizontal, 16)

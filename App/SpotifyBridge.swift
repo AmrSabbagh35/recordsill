@@ -13,6 +13,7 @@ final class SpotifyBridge: ObservableObject {
     var onChange: ((NowPlaying) -> Void)?
     var onPageRequest: ((PageRequest) -> Void)?
     var onLike: (() -> Void)?
+    var onAddToPlaylist: (() -> Void)?
     @Published private(set) var permission = Permission.unknown
 
     private let log = Logger(subsystem: Identifiers.hostApp, category: "bridge")
@@ -86,6 +87,7 @@ final class SpotifyBridge: ObservableObject {
     func perform(_ command: PlaybackCommand) {
         log.notice("Command \(command.rawValue, privacy: .public)")
         if command == .like { onLike?(); return }
+        if command == .addToPlaylist { onAddToPlaylist?(); return }
         guard spotifyIsRunning else { return openSpotify() }
         guard permission == .granted else { return requestPermission() }
         let action = switch command {
@@ -96,7 +98,7 @@ final class SpotifyBridge: ObservableObject {
         case .repeat: "set repeating to not repeating"
         case .volumeUp: "set sound volume to \(min((state.volume ?? 50) + 10, 100))"
         case .volumeDown: "set sound volume to \(max((state.volume ?? 50) - 10, 0))"
-        case .like: ""
+        case .like, .addToPlaylist: ""
         }
         // A block, not a one-line tell, so that "shuffling" is read from Spotify.
         _ = runScript("tell application id \"\(Identifiers.spotify)\"\n\(action)\nend tell")
@@ -109,6 +111,12 @@ final class SpotifyBridge: ObservableObject {
             // Spotify stays silent about these.
             scheduleRefresh(after: .milliseconds(150))
         }
+    }
+
+    func pause() {
+        guard spotifyIsRunning, permission == .granted else { return }
+        _ = runScript("tell application id \"\(Identifiers.spotify)\" to pause")
+        scheduleRefresh(after: .milliseconds(1200))
     }
 
     func seek(to seconds: Double) {
@@ -128,6 +136,8 @@ final class SpotifyBridge: ObservableObject {
         guard let uri = note.object as? String,
               SharedStore.loadLibrary()?.contains(uri: uri) == true || albumContaining(uri) != nil
                 || SharedStore.loadCollections()?.all.contains(where: { $0.uri == uri }) == true
+                || ((SharedStore.loadCatalog().map { $0.pickable + $0.tracks })?.contains(where: { $0.uri == uri }) == true)
+                || SharedStore.loadDiary()?.days.values.joined().contains(where: { $0.uri == uri }) == true
                 || SharedStore.loadDetails()?.queue?.contains(where: { $0.uri == uri }) == true else { return }
         playItem(uri)
     }
@@ -153,6 +163,8 @@ final class SpotifyBridge: ObservableObject {
     }
 
     private func play(_ uri: String) {
+        // The address goes into a script, so it must be nothing but an address.
+        guard uri.wholeMatch(of: /spotify:(track|album|playlist|artist):[A-Za-z0-9]+/) != nil else { return }
         // Within its album, so the album carries on when the song ends.
         let context = albumContaining(uri).map { " in context \"\($0.uri)\"" } ?? ""
         _ = runScript("tell application id \"\(Identifiers.spotify)\" to play track \"\(uri)\"\(context)")
@@ -216,10 +228,9 @@ final class SpotifyBridge: ObservableObject {
         do {
             try SharedStore.save(next)
             state = next
-            ArtworkCache.prune(inUse: (SharedStore.loadLibrary()?.artworkFiles ?? [])
-                .union(SharedStore.loadCollections()?.artworkFiles ?? [])
-                .union([next.artworkFile].compactMap { $0 }))
+            ArtworkCache.prune(inUse: SharedStore.artworkInUse.union([next.artworkFile].compactMap { $0 }))
             WidgetCenter.shared.reloadAllTimelines()
+            ControlCenter.shared.reloadAllControls()
             log.notice("Published \(next.status.rawValue, privacy: .public), artwork: \(next.artworkFile != nil)")
         } catch {
             log.error("Could not save state: \(error.localizedDescription, privacy: .public)")

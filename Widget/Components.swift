@@ -135,10 +135,10 @@ struct PlayButton: View {
 /// Shuffle, repeat, volume and like. Active ones take the accent colour;
 /// ones that cannot work right now are dimmed.
 struct ExtrasView: View {
-    enum Part: String, Codable { case shuffle, `repeat`, volume, like }
+    enum Part: String, Codable { case shuffle, `repeat`, volume, add, like }
 
     let entry: Entry
-    var parts: [Part] = [.shuffle, .repeat, .volume, .like]
+    var parts: [Part] = [.shuffle, .repeat, .volume, .add, .like]
     var size: CGFloat = 28
     var axis = Axis.horizontal
     var foreground: Color?
@@ -158,6 +158,10 @@ struct ExtrasView: View {
                 case .volume:
                     button(.volumeDown, "speaker.minus.fill", "Volume down", isOn: false, isEnabled: !entry.isStopped && entry.state.volume != 0)
                     button(.volumeUp, "speaker.plus.fill", "Volume up", isOn: false, isEnabled: !entry.isStopped && (entry.state.volume ?? 0) < 99)
+                case .add:
+                    let isAdded = entry.isAdded == true
+                    button(.addToPlaylist, isAdded ? "checkmark" : "text.badge.plus", isAdded ? "Added to playlist" : "Add to playlist",
+                           isOn: isAdded, isEnabled: entry.isAdded != nil)
                 case .like:
                     button(.like, entry.isLiked == true ? "heart.fill" : "heart", entry.isLiked == true ? "Remove from Liked Songs" : "Save to Liked Songs",
                            isOn: entry.isLiked, isEnabled: entry.isLiked != nil)

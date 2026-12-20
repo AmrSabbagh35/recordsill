@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import OSLog
 import WidgetKit
 
@@ -14,6 +15,8 @@ struct Entry: TimelineEntry {
     var album: Album?
     var collections: Collections?
     var details: SongDetails?
+    var catalog: Catalog?
+    var diary: Diary?
     var design = Design.cover
     var colour = ColourMode.match
     /// The finished design as a picture; see `DesignView.snapshot`.
@@ -28,31 +31,59 @@ struct Entry: TimelineEntry {
 
     func cover(of item: Library.Item) -> NSImage? { item.artworkFile.flatMap { covers[$0] } }
 
+    /// False when ready to add, nil when no playlist is chosen.
+    var isAdded: Bool? { details?.trackID == state.trackID ? details?.isAdded : nil }
+
     /// Loads only the covers the design draws, because widgets have little memory.
-    static func current(for design: Design) -> Entry {
+    static func current(for design: Design, pinned ids: [String] = []) -> Entry {
         let state = SharedStore.load() ?? .stopped
-        let library = SharedStore.loadLibrary()
-        let collections = SharedStore.loadCollections()
+        var library = SharedStore.loadLibrary()
+        var collections = SharedStore.loadCollections()
+        var catalog = SharedStore.loadCatalog()
+        let diary = design == .diary ? SharedStore.loadDiary() : nil
+        // Favourites chosen for this widget take the place of the newest items.
+        let pinned = ids.compactMap { id in catalog?.pickable.first { $0.uri == id } }
+        if !pinned.isEmpty {
+            switch design {
+            case .shelf, .spines: library?.albums = Array(pinned.prefix(Library.albumCount))
+            case .playlists, .radio: collections?.playlists = Array(pinned.prefix(Collections.count))
+            case .mosaic: catalog?.albums = pinned
+            default: break
+            }
+        }
         let items: [Library.Item] = switch design {
         case .shelf, .spines: (library?.albums ?? []) + (library?.tracks ?? [])
         case .playlists: collections?.playlists ?? []
-        case .recent: collections?.recent ?? []
+        case .recent, .film: collections?.recent ?? []
+        case .mosaic: Array((catalog?.albums ?? library?.albums ?? []).prefix(36))
         case .stats: collections?.topArtists ?? []
         default: []
         }
         func image(_ file: String) -> NSImage? {
             NSImage(contentsOf: SharedStore.directory.appendingPathComponent(file))
         }
+        /// A smaller copy, for designs that show dozens of covers.
+        func thumbnail(_ file: String) -> NSImage? {
+            guard let source = CGImageSourceCreateWithURL(SharedStore.directory.appendingPathComponent(file) as CFURL, nil),
+                  let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                      kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 120,
+                  ] as CFDictionary) else { return nil }
+            return NSImage(cgImage: image, size: .zero)
+        }
+        let files = Set(items.compactMap(\.artworkFile)).union(diary?.artworkFiles(near: .now) ?? [])
+        let isDense = design == .mosaic || design == .diary
         return Entry(
             date: .now,
             state: state,
             artwork: state.artworkFile.flatMap(image),
             hostIsRunning: !NSRunningApplication.runningApplications(withBundleIdentifier: Identifiers.hostApp).isEmpty,
             library: library,
-            covers: Set(items.compactMap(\.artworkFile)).reduce(into: [:]) { $0[$1] = image($1) },
+            covers: files.reduce(into: [:]) { $0[$1] = isDense ? thumbnail($1) : image($1) },
             album: SharedStore.loadAlbum().flatMap { $0.matches(state) ? $0 : nil },
             collections: collections,
-            details: SharedStore.loadDetails()
+            details: SharedStore.loadDetails(),
+            catalog: catalog,
+            diary: diary
         )
     }
 
@@ -70,19 +101,19 @@ struct Provider<Intent: DesignIntent>: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> Entry { .sample }
 
     func snapshot(for configuration: Intent, in context: Context) async -> Entry {
-        await EntryBuilder.snapshot(configuration.design, configuration.colour, family: context.family, size: context.displaySize, isPreview: context.isPreview)
+        await EntryBuilder.snapshot(configuration.design, configuration.colour, pinned: configuration.pinnedIDs, family: context.family, size: context.displaySize, isPreview: context.isPreview)
     }
 
     func timeline(for configuration: Intent, in context: Context) async -> Timeline<Entry> {
-        await EntryBuilder.timeline(configuration.design, configuration.colour, family: context.family, size: context.displaySize)
+        await EntryBuilder.timeline(configuration.design, configuration.colour, pinned: configuration.pinnedIDs, family: context.family, size: context.displaySize)
     }
 }
 
 enum EntryBuilder {
     private static let log = Logger(subsystem: Identifiers.hostApp, category: "widget")
 
-    static func snapshot(_ design: Design, _ colour: ColourMode = .match, family: WidgetFamily, size: CGSize, isPreview: Bool) async -> Entry {
-        var entry = Entry.current(for: design)
+    static func snapshot(_ design: Design, _ colour: ColourMode = .match, pinned: [String] = [], family: WidgetFamily, size: CGSize, isPreview: Bool) async -> Entry {
+        var entry = Entry.current(for: design, pinned: pinned)
         entry.colour = colour
         if isPreview {
             // The gallery should always show the design, even with nothing playing.
@@ -93,8 +124,8 @@ enum EntryBuilder {
         return await finish(entry, design, family, size)
     }
 
-    static func timeline(_ design: Design, _ colour: ColourMode = .match, family: WidgetFamily, size: CGSize) async -> Timeline<Entry> {
-        var start = Entry.current(for: design)
+    static func timeline(_ design: Design, _ colour: ColourMode = .match, pinned: [String] = [], family: WidgetFamily, size: CGSize) async -> Timeline<Entry> {
+        var start = Entry.current(for: design, pinned: pinned)
         start.colour = colour
         let first = await finish(start, design, family, size)
         var entries = [first]
@@ -111,8 +142,10 @@ enum EntryBuilder {
             }
         }
         log.notice("Timeline: \(design.rawValue, privacy: .public) \(family.description, privacy: .public), \(first.state.status.rawValue, privacy: .public), picture: \(first.snapshot != nil), host: \(first.hostIsRunning), library: \(first.library != nil), entries: \(entries.count)")
-        // .never: the host app asks for a reload whenever something changes.
-        return Timeline(entries: entries, policy: .never)
+        // The host app asks for a reload whenever something changes, so only
+        // designs that show the date need one of their own.
+        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: .now))!
+        return Timeline(entries: entries, policy: design.showsDate ? .after(tomorrow) : .never)
     }
 
     private static func finish(_ entry: Entry, _ design: Design, _ family: WidgetFamily, _ size: CGSize) async -> Entry {

@@ -97,6 +97,8 @@ enum SharedStore {
     private static let albumURL = directory.appendingPathComponent("album.json")
     private static let collectionsURL = directory.appendingPathComponent("collections.json")
     private static let detailsURL = directory.appendingPathComponent("song.json")
+    private static let catalogURL = directory.appendingPathComponent("catalog.json")
+    private static let diaryURL = directory.appendingPathComponent("diary.json")
 
     static func load() -> NowPlaying? { read(stateURL) }
     static func save(_ state: NowPlaying) throws { try write(state, to: stateURL) }
@@ -113,9 +115,23 @@ enum SharedStore {
     static func loadDetails() -> SongDetails? { read(detailsURL) }
     static func saveDetails(_ details: SongDetails) throws { try write(details, to: detailsURL) }
 
+    static func loadCatalog() -> Catalog? { read(catalogURL) }
+    static func saveCatalog(_ catalog: Catalog) throws { try write(catalog, to: catalogURL) }
+
+    static func loadDiary() -> Diary? { read(diaryURL) }
+    static func saveDiary(_ diary: Diary) throws { try write(diary, to: diaryURL) }
+
+    /// Every cover file some widget may still show.
+    static var artworkInUse: Set<String> {
+        var files = (loadLibrary()?.artworkFiles ?? []).union(loadCollections()?.artworkFiles ?? [])
+        files.formUnion(loadCatalog()?.artworkFiles ?? [])
+        files.formUnion(loadDiary()?.artworkFiles ?? [])
+        return files
+    }
+
     /// Forgets everything that came from the user's account.
     static func removeAccountData() {
-        for url in [libraryURL, albumURL, collectionsURL, detailsURL] { try? FileManager.default.removeItem(at: url) }
+        for url in [libraryURL, albumURL, collectionsURL, detailsURL, catalogURL, diaryURL] { try? FileManager.default.removeItem(at: url) }
     }
 
     private static func read<T: Decodable>(_ url: URL) -> T? {
@@ -133,7 +149,7 @@ enum SharedStore {
 /// notifications, which a sandboxed process may post if they carry no payload,
 /// so each command has its own name.
 enum PlaybackCommand: String, CaseIterable {
-    case playPause, next, previous, shuffle, `repeat`, volumeUp, volumeDown, like
+    case playPause, next, previous, shuffle, `repeat`, volumeUp, volumeDown, like, addToPlaylist
 
     var notification: Notification.Name { .init("dev.amr.spotifywidget.command.\(rawValue)") }
 }

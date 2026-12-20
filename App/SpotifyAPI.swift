@@ -9,6 +9,8 @@ enum SpotifyAPI {
     /// Needed for likes, playlists, recently played, the queue and top lists.
     static let extraScopes = ["user-library-modify", "playlist-read-private", "user-read-recently-played",
                               "user-read-currently-playing", "user-read-playback-state", "user-top-read"]
+    /// Needed only to add songs to playlists.
+    static let playlistScopes = ["playlist-modify-private", "playlist-modify-public"]
 
     enum Failure: LocalizedError {
         case loginExpired
@@ -41,7 +43,7 @@ enum SpotifyAPI {
         var parts = URLComponents(string: "https://accounts.spotify.com/authorize")!
         parts.queryItems = [
             "client_id": clientID, "response_type": "code", "redirect_uri": redirectURI,
-            "scope": (libraryScopes + extraScopes).joined(separator: " "), "state": state, "code_challenge_method": "S256",
+            "scope": (libraryScopes + extraScopes + playlistScopes).joined(separator: " "), "state": state, "code_challenge_method": "S256",
             "code_challenge": Data(SHA256.hash(data: Data(verifier.utf8))).base64URL,
         ].map(URLQueryItem.init)
         return parts.url!
@@ -69,31 +71,70 @@ enum SpotifyAPI {
 
     // MARK: Library
 
-    static func savedAlbums(token: String) async throws -> [RemoteItem] {
+    static func savedAlbums(limit: Int = Library.albumCount, token: String) async throws -> [RemoteItem] {
         struct Entry: Decodable { let album: RemoteItem? }
-        let page: Page<Entry> = try await get("me/albums?limit=\(Library.albumCount)", token: token)
+        let page: Page<Entry> = try await get("me/albums?limit=\(limit)", token: token)
         return page.items.compactMap(\.album)
     }
 
-    static func likedTracks(token: String) async throws -> [RemoteItem] {
+    static func likedTracks(limit: Int = Library.trackCount, token: String) async throws -> [RemoteItem] {
         struct Entry: Decodable { let track: RemoteItem? }
-        let page: Page<Entry> = try await get("me/tracks?limit=\(Library.trackCount)", token: token)
+        let page: Page<Entry> = try await get("me/tracks?limit=\(limit)", token: token)
         return page.items.compactMap(\.track)
     }
 
     // MARK: Collections
 
     static func playlists(token: String) async throws -> [RemoteItem] {
-        let page: Page<RemoteItem?> = try await get("me/playlists?limit=\(Collections.count)", token: token)
+        let page: Page<RemoteItem?> = try await get("me/playlists?limit=50", token: token)
         return page.items.compactMap { $0 }
     }
 
-    static func recentAlbums(token: String) async throws -> [RemoteItem] {
+    struct Play { let album: RemoteItem; let date: Date }
+
+    /// The last 50 songs played on any device, newest first.
+    static func recentPlays(token: String) async throws -> [Play] {
         struct Track: Decodable { let album: RemoteItem? }
-        struct Entry: Decodable { let track: Track? }
+        struct Entry: Decodable { let track: Track?; let played_at: String }
         let page: Page<Entry> = try await get("me/player/recently-played?limit=50", token: token)
-        var seen: Set<String> = []
-        return Array(page.items.compactMap(\.track?.album).filter { seen.insert($0.uri).inserted }.prefix(Collections.count))
+        let precise = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+        return page.items.compactMap { entry in
+            guard let album = entry.track?.album,
+                  let date = (try? precise.parse(entry.played_at)) ?? (try? Date.ISO8601FormatStyle().parse(entry.played_at)) else { return nil }
+            return Play(album: album, date: date)
+        }
+    }
+
+    static func userID(token: String) async throws -> String {
+        struct User: Decodable { let id: String }
+        let user: User = try await get("me", token: token)
+        return user.id
+    }
+
+    /// What the current song is playing from.
+    static func context(token: String) async throws -> String? {
+        struct Context: Decodable { let uri: String }
+        struct Player: Decodable { let context: Context? }
+        let body = try await data(for: request("me/player/currently-playing", token: token))
+        // Nothing playing is an empty answer rather than an error.
+        return body.isEmpty ? nil : try JSONDecoder().decode(Player.self, from: body).context?.uri
+    }
+
+    static func add(_ uri: String, toPlaylist playlist: String, token: String) async throws {
+        guard let id = id(in: playlist, type: "playlist") else { return }
+        var request = request("playlists/\(id)/items", token: token)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(["uris": [uri]])
+        _ = try await data(for: request)
+    }
+
+    // MARK: Search
+
+    static func search(_ text: String, token: String) async throws -> [RemoteItem] {
+        struct Results: Decodable { let tracks: Page<RemoteItem?>?; let albums: Page<RemoteItem?>? }
+        let results: Results = try await get("search?q=\(escaped(text))&type=track,album&limit=6", token: token)
+        return ((results.tracks?.items ?? []) + (results.albums?.items ?? [])).compactMap { $0 }
     }
 
     static func top(_ kind: String, token: String) async throws -> [RemoteItem] {
@@ -159,7 +200,7 @@ enum SpotifyAPI {
         struct Artist: Decodable { let name: String }
         struct Image: Decodable { let url: URL; let width: Int? }
         struct Album: Decodable { let images: [Image]? }
-        struct Owner: Decodable { let display_name: String? }
+        struct Owner: Decodable { let id: String?; let display_name: String? }
 
         let uri: String
         let name: String

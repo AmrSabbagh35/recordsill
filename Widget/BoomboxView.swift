@@ -57,7 +57,7 @@ struct BoomboxView: View {
                 HStack(spacing: 0) {
                     ControlsView(entry: entry, size: 36, spacing: 0)
                     Spacer(minLength: 0)
-                    ExtrasView(entry: entry, size: 30)
+                    ExtrasView(entry: entry, size: 26)
                 }
                 HStack(spacing: 14) {
                     Speaker(entry: entry)

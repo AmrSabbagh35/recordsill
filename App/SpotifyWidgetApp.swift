@@ -9,7 +9,7 @@ struct SpotifyWidgetApp: App {
 
     var body: some Scene {
         MenuBarExtra("Spotify Widget", systemImage: "music.note") {
-            PlayerPanel(bridge: delegate.bridge, account: delegate.account, openSettings: delegate.showSettings)
+            PlayerPanel(bridge: delegate.bridge, account: delegate.account, sleepTimer: delegate.sleepTimer, openSettings: delegate.showSettings)
         }
         .menuBarExtraStyle(.window)
     }
@@ -20,10 +20,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let bridge = SpotifyBridge()
     let account = SpotifyAccount()
     let hotKeys = HotKeys()
+    let sleepTimer = SleepTimer()
+    /// For shortcuts and Siri, which have no other way to reach the app.
+    static weak var shared: AppDelegate?
     private var settingsWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        bridge.onChange = { [account] in account.songChanged(to: $0) }
+        Self.shared = self
+        bridge.onChange = { [account, sleepTimer] in
+            account.songChanged(to: $0)
+            sleepTimer.songChanged(to: $0)
+        }
+        bridge.onAddToPlaylist = { [account] in account.addCurrentSong() }
+        sleepTimer.onFire = { [bridge] in bridge.pause() }
         bridge.onPageRequest = { [account] in account.turnPage($0) }
         bridge.onLike = { [account] in account.toggleLike() }
         bridge.start()

@@ -44,7 +44,7 @@ struct LargeTurntableView: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             Deck(entry: entry, center: CGPoint(x: 142, y: 138), radius: 122, pivot: CGPoint(x: 302, y: 42))
-            ExtrasView(entry: entry, size: 30, axis: .vertical).position(x: 316, y: 184)
+            ExtrasView(entry: entry, size: 26, axis: .vertical).position(x: 318, y: 176)
             HStack(alignment: .center, spacing: 12) {
                 TrackText(entry: entry, titleSize: 16)
                 Spacer(minLength: 0)
