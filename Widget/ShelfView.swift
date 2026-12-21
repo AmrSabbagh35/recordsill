@@ -133,14 +133,24 @@ private struct AlbumShelf: View {
                 }
             }
             .background(alignment: .bottom) {
-                Rectangle().fill(.black.opacity(0.28)).frame(height: 5).offset(y: 5)
-                Rectangle().fill(.white.opacity(0.28)).frame(height: 1)
+                ledge.offset(y: 7)
             }
             spread { album in
                 Text(album.title).font(.system(size: 11)).opacity(0.85).lineLimit(1).frame(width: sleeve, alignment: .leading)
             }
             .accessibilityHidden(true)
         }
+    }
+
+    /// A plank as wide as the row of covers: a lit top and a darker front.
+    private var ledge: some View {
+        VStack(spacing: 0) {
+            Rectangle().fill(entry.palette.inkColor.opacity(0.3)).frame(height: 3)
+            Rectangle().fill(entry.palette.inkColor.opacity(0.14)).frame(height: 5)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 2))
+        .shadow(color: .black.opacity(0.3), radius: 2, y: 2)
+        .padding(.horizontal, 12)
     }
 
     /// Four equal places, even when there are fewer albums.
