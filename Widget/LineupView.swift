@@ -8,7 +8,7 @@ struct LineupView: View {
 
     var body: some View {
         CollectionGate(entry: entry, items: entry.collections?.topArtists) { artists in
-            let palette = (artists[0].palette ?? .neutral).adjusted(to: entry.colour)
+            let palette = (artists[0].palette ?? .neutral).adjusted(to: entry.colourNow)
             ZStack {
                 palette.baseColor
                 switch family {

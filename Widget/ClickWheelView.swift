@@ -23,8 +23,8 @@ struct ClickWheelView: View {
     }
 
     private var shell: some View {
-        let colours: [Color] = switch entry.colour {
-        case .match, .light: [Color(white: 0.95), Color(white: 0.8)]
+        let colours: [Color] = switch entry.colourNow {
+        case .match, .dayNight, .light: [Color(white: 0.95), Color(white: 0.8)]
         case .dark: [Color(white: 0.24), Color(white: 0.12)]
         default: [entry.palette.accentColor, entry.palette.accentColor.mix(with: .black, by: 0.2)]
         }
@@ -74,7 +74,7 @@ struct ClickWheelView: View {
     }
 
     private func wheel(_ size: CGFloat) -> some View {
-        let isDark = entry.colour == .dark
+        let isDark = entry.colourNow == .dark
         let ink = Color(white: isDark ? 0.9 : 0.42)
         let reach = size * 0.36
         return ZStack {

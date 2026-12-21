@@ -18,14 +18,16 @@ struct Entry: TimelineEntry {
     var catalog: Catalog?
     var diary: Diary?
     var design = Design.cover
+    /// As chosen in Edit Widget; `colourNow` resolves day and night.
     var colour = ColourMode.match
+    var colourNow: ColourMode { colour.resolved(at: date) }
     /// The finished design as a picture; see `DesignView.snapshot`.
     var snapshot: NSImage?
 
     var isStopped: Bool { state.status == .stopped }
     var isPlaying: Bool { state.status == .playing }
     var progress: Double { state.progress(at: date) }
-    var palette: Palette { (state.palette ?? .neutral).adjusted(to: colour) }
+    var palette: Palette { (state.palette ?? .neutral).adjusted(to: colourNow) }
     /// Nil while unknown, or when the account has not allowed it.
     var isLiked: Bool? { details?.trackID == state.trackID ? details?.isLiked : nil }
 
@@ -141,11 +143,21 @@ enum EntryBuilder {
                 date += step
             }
         }
+        // Day and night colours: one entry drawn for the moment they swap, and
+        // a reload then, so the next swap is planned from fresh data.
+        let change = colour.nextChange(after: first.date)
+        if let change {
+            var next = entries.last { $0.date <= change } ?? first
+            next.date = change
+            entries.append(await finish(next, design, family, size))
+            entries.sort { $0.date < $1.date }
+        }
         log.notice("Timeline: \(design.rawValue, privacy: .public) \(family.description, privacy: .public), \(first.state.status.rawValue, privacy: .public), picture: \(first.snapshot != nil), host: \(first.hostIsRunning), library: \(first.library != nil), entries: \(entries.count)")
         // The host app asks for a reload whenever something changes, so only
         // designs that show the date need one of their own.
         let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: .now))!
-        return Timeline(entries: entries, policy: design.showsDate ? .after(tomorrow) : .never)
+        let reload = [design.showsDate ? tomorrow : nil, change].compactMap { $0 }.min()
+        return Timeline(entries: entries, policy: reload.map { .after($0) } ?? .never)
     }
 
     private static func finish(_ entry: Entry, _ design: Design, _ family: WidgetFamily, _ size: CGSize) async -> Entry {
