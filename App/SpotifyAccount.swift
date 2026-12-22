@@ -17,7 +17,14 @@ final class SpotifyAccount: ObservableObject {
     private let log = Logger(subsystem: Identifiers.hostApp, category: "account")
     private var login: (verifier: String, state: String)?
     private var access: (token: String, expires: Date)?
-    /// Counts logins, so a slow refresh of an older one cannot replace a newer one.
+    /// Kept in memory, because reading the keychain can make macOS ask the user.
+    private var refreshToken: String?
+    /// Whether this run of the app has put `refreshToken` in the keychain.
+    private var refreshTokenIsSaved = false
+    /// Shared by everything that needs access at once, so macOS asks only once.
+    private var renewal: Task<String, Error>?
+    /// Counts logins and disconnects, so a slow refresh of an older login cannot
+    /// replace a newer one or bring back a removed one.
     private var loginCount = 0
     /// Set once the user refuses, so that macOS does not ask again on every song.
     private var keychainWasRefused = false
@@ -99,6 +106,8 @@ final class SpotifyAccount: ObservableObject {
     func disconnect(keepingDiary: Bool = false) {
         Keychain.delete()
         access = nil
+        refreshToken = nil
+        loginCount += 1
         hasExtraAccess = false
         canEditPlaylists = false
         quickPlaylist = nil
@@ -218,6 +227,8 @@ final class SpotifyAccount: ObservableObject {
                 try await updateCatalog(playlists: playlists, token: token)
             } catch {
                 log.error("Sync failed: \(error.localizedDescription, privacy: .public)")
+                // Nothing to report once the user has disconnected.
+                guard status == .connected else { return }
                 if case SpotifyAPI.Failure.loginExpired = error { disconnect(keepingDiary: true) }
                 message = error.localizedDescription
             }
@@ -346,25 +357,40 @@ final class SpotifyAccount: ObservableObject {
 
     private func accessToken() async throws -> String {
         if let access, access.expires > .now { return access.token }
+        if let renewal { return try await renewal.value }
+        let task = Task { try await renewAccess() }
+        renewal = task
+        defer { renewal = nil }
+        return try await task.value
+    }
+
+    private func renewAccess() async throws -> String {
         if keychainWasRefused { throw SpotifyAPI.Failure.keychainRefused }
         let login = loginCount
         do {
-            // Off the main thread: the keychain may stop to ask the user.
-            let refreshToken = switch await Task.detached(operation: { Keychain.load() }).value {
-            case .token(let token): token
-            case .missing: throw SpotifyAPI.Failure.loginExpired
-            case .refused:
-                keychainWasRefused = login == loginCount
-                throw SpotifyAPI.Failure.keychainRefused
-            }
-            let tokens = try await SpotifyAPI.tokens(clientID: clientID, refreshToken: refreshToken)
-            if login != loginCount, let access { return access.token }
+            let known = if let refreshToken { refreshToken } else { try await savedRefreshToken(login: login) }
+            let tokens = try await SpotifyAPI.tokens(clientID: clientID, refreshToken: known)
+            guard login == loginCount else { throw SpotifyAPI.Failure.loginExpired }
             try await store(tokens)
             return tokens.access_token
         } catch {
             // The user may have logged in again while this waited for an answer.
             if login != loginCount, let access { return access.token }
             throw error
+        }
+    }
+
+    private func savedRefreshToken(login: Int) async throws -> String {
+        // Off the main thread: the keychain may stop to ask the user.
+        switch await Task.detached(operation: { Keychain.load() }).value {
+        case .token(let token):
+            // Saved again after its first use, so that this version owns the item.
+            if login == loginCount { (refreshToken, refreshTokenIsSaved) = (token, false) }
+            return token
+        case .missing: throw SpotifyAPI.Failure.loginExpired
+        case .refused:
+            keychainWasRefused = login == loginCount
+            throw SpotifyAPI.Failure.keychainRefused
         }
     }
 
@@ -376,8 +402,11 @@ final class SpotifyAccount: ObservableObject {
             hasExtraAccess = granted.isSuperset(of: SpotifyAPI.extraScopes)
             canEditPlaylists = granted.isSuperset(of: SpotifyAPI.playlistScopes)
         }
-        guard let refreshToken = tokens.refresh_token else { return }
+        if let newest = tokens.refresh_token, newest != refreshToken { (refreshToken, refreshTokenIsSaved) = (newest, false) }
+        guard let refreshToken, !refreshTokenIsSaved else { return }
         let saved = await Task.detached { Keychain.save(refreshToken) }.value
-        if !saved { log.error("Could not save the login to the keychain") }
+        if saved { log.notice("Saved the login to the keychain") } else { log.error("Could not save the login to the keychain") }
+        // Spotify may have sent a newer one meanwhile.
+        if self.refreshToken == refreshToken { refreshTokenIsSaved = saved }
     }
 }

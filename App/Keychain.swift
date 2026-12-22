@@ -24,13 +24,20 @@ enum Keychain {
         return .token(token)
     }
 
-    @discardableResult
+    /// Replaces the item instead of updating it. macOS ties an item to the exact
+    /// build that created it, and this app has no Apple certificate, so each
+    /// version counts as a new app. An item it made itself opens without a prompt.
     static func save(_ token: String) -> Bool {
-        let value = [kSecValueData: Data(token.utf8)] as CFDictionary
-        let status = SecItemUpdate(query as CFDictionary, value)
-        guard status == errSecItemNotFound else { return status == errSecSuccess }
+        delete()
         return SecItemAdd(query.merging([kSecValueData: Data(token.utf8)]) { $1 } as CFDictionary, nil) == errSecSuccess
     }
 
-    static func delete() { SecItemDelete(query as CFDictionary) }
+    /// `SecItemDelete` refuses items made by an earlier version of the app
+    /// (errSecInvalidOwnerEdit), so this uses the older call, which does not.
+    static func delete() {
+        var item: CFTypeRef?
+        let request = query.merging([kSecReturnRef: true]) { $1 }
+        guard SecItemCopyMatching(request as CFDictionary, &item) == errSecSuccess, let item else { return }
+        SecKeychainItemDelete(item as! SecKeychainItem)
+    }
 }

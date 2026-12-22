@@ -164,8 +164,10 @@ in the player's gear menu.
 Automation** and allow Recordsill to control Spotify.
 
 **macOS asks for a password to use the Keychain after an update.** The app has no
-Apple certificate, so macOS sees each version as a new app. Choose **Always
-Allow**, which is your Mac's own prompt.
+Apple certificate, so macOS sees each version as a new app. This is your Mac's
+own prompt: enter your Mac password and choose **Allow**. It may ask twice, then
+not again until the next update. Version 0.1.0 asked every hour; updating fixes
+that.
 
 **A design is missing or looks old after an update.** macOS remembers widget
 lists. Close and reopen Edit Widgets; if that does not help, log out and in.
