@@ -17,6 +17,9 @@ codesign --verify --deep --strict "$app"
 for binary in "$app/Contents/MacOS/Recordsill" "$app"/Contents/PlugIns/*.appex/Contents/MacOS/*; do
   archs=$(lipo -archs "$binary")
   [[ $archs == *arm64* && $archs == *x86_64* ]] || { echo "$binary only has: $archs" >&2; exit 1; }
+  if codesign -d --entitlements - "$binary" 2>/dev/null | grep -q get-task-allow; then
+    echo "$binary allows debuggers, so it is not a release build" >&2; exit 1
+  fi
 done
 
 rm -f build/Recordsill.zip
