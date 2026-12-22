@@ -6,12 +6,14 @@ struct PlayerPanel: View {
     @ObservedObject var bridge: SpotifyBridge
     @ObservedObject var account: SpotifyAccount
     @ObservedObject var sleepTimer: SleepTimer
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var query = ""
+    @State private var likes = 0
+    @State private var isVisible = true
     let openSettings: () -> Void
 
     private var state: NowPlaying { bridge.state }
     private var palette: Palette { state.palette ?? .neutral }
-    private var base: Color { Color(red: palette.base[0], green: palette.base[1], blue: palette.base[2]) }
     private var accent: Color { Color(red: palette.accent[0], green: palette.accent[1], blue: palette.accent[2]) }
     private var isStopped: Bool { state.status == .stopped }
 
@@ -19,7 +21,7 @@ struct PlayerPanel: View {
         VStack(spacing: 0) {
             cover
             VStack(spacing: 10) {
-                if !isStopped { SeekBar(state: state, accent: accent) { bridge.seek(to: $0) } }
+                if !isStopped { SeekBar(state: state, accent: accent, isVisible: isVisible) { bridge.seek(to: $0) } }
                 controls
                 if let volume = state.volume, !isStopped { VolumeBar(volume: volume, accent: accent) { bridge.setVolume($0) } }
             }
@@ -36,42 +38,40 @@ struct PlayerPanel: View {
         }
         .frame(width: 320)
         .foregroundStyle(.white)
-        .background(base)
+        .background { LivingBackground(palette: palette, isPlaying: state.status == .playing, isVisible: isVisible) }
+        .background(WindowVisibility(isVisible: $isVisible))
+        .animation(.easeInOut(duration: 0.8), value: palette)
         .environment(\.colorScheme, .dark)
     }
 
     private var cover: some View {
         ZStack(alignment: .bottomLeading) {
-            Group {
-                if let file = state.artworkFile, let image = NSImage(contentsOf: SharedStore.directory.appendingPathComponent(file)) {
-                    Image(nsImage: image).resizable().scaledToFill()
-                } else {
-                    ZStack {
-                        Color.white.opacity(0.08)
-                        Image(systemName: "music.note").font(.system(size: 44)).opacity(0.5)
-                    }
-                }
-            }
-            .frame(width: 320, height: 250)
-            .clipped()
-            .overlay {
-                LinearGradient(stops: [.init(color: base.opacity(0), location: 0.4), .init(color: base, location: 1)], startPoint: .top, endPoint: .bottom)
-            }
-            .accessibilityHidden(true)
+            PlayerHero(state: state, album: account.album.flatMap { $0.matches(state) ? $0 : nil }, accent: accent, isVisible: isVisible)
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(isStopped ? "Nothing playing" : state.title).font(.system(size: 19, weight: .bold)).lineLimit(2)
                     Text(isStopped ? "Press play to start Spotify" : state.artist).font(.system(size: 13, weight: .medium)).opacity(0.85).lineLimit(1)
                 }
+                .id(state.trackID)
+                .transition(.blurReplace)
+                .allowsHitTesting(false)
                 Spacer(minLength: 8)
                 PanelButton(symbol: account.isLiked == true ? "heart.fill" : "heart", label: account.isLiked == true ? "Remove from Liked Songs" : "Save to Liked Songs",
-                            size: 18, colour: account.isLiked == true ? accent : .white) { account.toggleLike() }
+                            size: 18, colour: account.isLiked == true ? accent : .white) {
+                    if account.isLiked == false, !reduceMotion { likes += 1 }
+                    account.toggleLike()
+                }
+                    .symbolEffect(.bounce, value: likes)
+                    .overlay { LikeBurst(colour: accent, trigger: likes) }
                     .disabled(account.isLiked == nil)
                     .help(account.needsReconnect ? "Connect again in Settings to use likes" : "")
             }
             .padding(.horizontal, 18)
             .padding(.bottom, 10)
+            .animation(.smooth(duration: 0.6), value: state.trackID)
         }
+        // Above the controls, so that the burst is not cut off by them.
+        .zIndex(1)
     }
 
     private var controls: some View {
@@ -81,6 +81,7 @@ struct PlayerPanel: View {
             PanelButton(symbol: "backward.fill", label: "Previous song", size: 18) { bridge.perform(.previous) }.disabled(isStopped)
             Button { bridge.perform(.playPause) } label: {
                 Image(systemName: state.status == .playing ? "pause.fill" : "play.fill")
+                    .contentTransition(.symbolEffect(.replace))
                     .font(.system(size: 20, weight: .bold))
                     .foregroundStyle(Palette.contrast(palette.accent, [0.07, 0.07, 0.07]) >= 4.5 ? Color(white: 0.07) : .white)
                     .frame(width: 48, height: 48)
@@ -104,7 +105,7 @@ struct PlayerPanel: View {
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(Array(album.tracks.enumerated()), id: \.offset) { index, track in
-                            SongRow(number: index + 1, track: track, isCurrent: index == current, accent: accent) { bridge.playItem(track.uri) }.id(index)
+                            SongRow(number: index + 1, track: track, isCurrent: index == current, isPlaying: isVisible && state.status == .playing, accent: accent) { bridge.playItem(track.uri) }.id(index)
                         }
                     }
                     .padding(.horizontal, 10)
@@ -296,7 +297,7 @@ private struct PanelButton: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: size, weight: .semibold)).foregroundStyle(colour.opacity(isEnabled ? 1 : 0.35))
+            Image(systemName: symbol).contentTransition(.symbolEffect(.replace)).font(.system(size: size, weight: .semibold)).foregroundStyle(colour.opacity(isEnabled ? 1 : 0.35))
                 .frame(width: 32, height: 32).contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
@@ -308,6 +309,7 @@ private struct SongRow: View {
     let number: Int
     let track: Album.Track
     let isCurrent: Bool
+    let isPlaying: Bool
     let accent: Color
     let play: () -> Void
     @State private var isHovering = false
@@ -318,6 +320,7 @@ private struct SongRow: View {
                 Group {
                     if isCurrent || isHovering {
                         Image(systemName: isCurrent ? "speaker.wave.2.fill" : "play.fill").font(.system(size: 10))
+                            .symbolEffect(.variableColor.iterative, isActive: isCurrent && isPlaying)
                     } else {
                         Text("\(number)").font(.system(size: 11, weight: .medium)).monospacedDigit().opacity(0.75)
                     }
@@ -343,11 +346,12 @@ private struct SongRow: View {
 private struct SeekBar: View {
     let state: NowPlaying
     let accent: Color
+    let isVisible: Bool
     let seek: (Double) -> Void
     @State private var dragged: Double?
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: state.status == .playing ? 0.5 : 60)) { context in
+        TimelineView(.periodic(from: .now, by: isVisible && state.status == .playing ? 0.5 : 60)) { context in
             let duration = state.duration ?? 0
             let position = dragged ?? state.progress(at: context.date) * duration
             VStack(spacing: 1) {

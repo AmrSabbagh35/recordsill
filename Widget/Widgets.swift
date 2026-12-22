@@ -365,10 +365,15 @@ private struct WidgetFrame: View {
         Group {
             if !entry.hostIsRunning {
                 MessageView(title: "Widget helper is off", detail: "Click to start it").foregroundStyle(.white)
-            } else if renderingMode == .accented, let snapshot = entry.snapshot {
-                dimmed(snapshot)
             } else {
-                DesignView(design: entry.design, family: family, entry: entry)
+                Group {
+                    if renderingMode == .accented, let snapshot = entry.snapshot {
+                        dimmed(snapshot)
+                    } else {
+                        DesignView(design: entry.design, family: family, entry: entry)
+                    }
+                }
+                .modifier(Entrance(design: entry.design, song: entry.state.trackID))
             }
         }
         .widgetURL(URL(string: "spotifywidget://open"))

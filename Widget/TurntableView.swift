@@ -96,19 +96,22 @@ private struct Deck: View {
 
     private var tonearm: some View {
         let tip = needle
-        let angle = atan2(tip.y - pivot.y, tip.x - pivot.x)
+        let angle = atan2(tip.y - pivot.y, tip.x - pivot.x), length = hypot(tip.x - pivot.x, tip.y - pivot.y)
         let metal = Color(white: 0.86)
         return ZStack(alignment: .topLeading) {
             Circle().fill(.black.opacity(0.35)).frame(width: 26, height: 26).position(pivot)
-            Path { path in
+            // Drawn lying flat and turned around the pivot as one piece, which
+            // is the only way a widget can swing it instead of fading it.
+            ZStack {
                 // The counterweight end sticks out behind the pivot.
-                path.move(to: CGPoint(x: pivot.x - 13 * cos(angle), y: pivot.y - 13 * sin(angle)))
-                path.addLine(to: tip)
+                Capsule().fill(metal).frame(width: length + 15, height: 2.5).offset(x: (length - 13) / 2)
+                RoundedRectangle(cornerRadius: 2).fill(metal).frame(width: 13, height: 7)
+                    .rotationEffect(.radians(0.35)).offset(x: length)
             }
-            .stroke(metal, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+            .rotationEffect(.radians(angle))
             .shadow(color: .black.opacity(0.5), radius: 2, x: 1, y: 3)
-            RoundedRectangle(cornerRadius: 2).fill(metal).frame(width: 13, height: 7)
-                .rotationEffect(.radians(angle + 0.35)).position(tip)
+            .position(pivot)
+            .animation(.spring(duration: 1.1, bounce: 0.3), value: angle)
             Circle().fill(metal).frame(width: 13, height: 13).position(pivot)
             Circle().fill(Color(white: 0.45)).frame(width: 5, height: 5).position(pivot)
         }

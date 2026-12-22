@@ -121,6 +121,7 @@ struct PlayButton: View {
     var body: some View {
         Button(intent: PlaybackIntent(.playPause)) {
             Image(systemName: entry.isPlaying ? "pause.fill" : "play.fill")
+                .contentTransition(.symbolEffect(.replace))
                 .font(.system(size: size * 0.42, weight: .bold))
                 .foregroundStyle(foreground)
                 .frame(width: size, height: size)
@@ -173,6 +174,7 @@ struct ExtrasView: View {
     private func button(_ command: PlaybackCommand, _ symbol: String, _ label: String, isOn: Bool?, isEnabled: Bool) -> some View {
         Button(intent: PlaybackIntent(command)) {
             Image(systemName: symbol)
+                .contentTransition(.symbolEffect(.replace))
                 .font(.system(size: size * 0.46, weight: .semibold))
                 .foregroundStyle(isOn == true ? active ?? entry.palette.accentColor : (foreground ?? entry.palette.inkColor).opacity(isEnabled ? 0.85 : 0.3))
                 .frame(width: size, height: size)
