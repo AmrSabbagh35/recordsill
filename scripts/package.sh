@@ -15,7 +15,8 @@ xcodebuild -project Recordsill.xcodeproj -scheme Recordsill -configuration Relea
 app="build/package/Build/Products/Release/Recordsill.app"
 codesign --verify --deep --strict "$app"
 for binary in "$app/Contents/MacOS/Recordsill" "$app"/Contents/PlugIns/*.appex/Contents/MacOS/*; do
-  lipo "$binary" -verify_arch arm64 x86_64
+  archs=$(lipo -archs "$binary")
+  [[ $archs == *arm64* && $archs == *x86_64* ]] || { echo "$binary only has: $archs" >&2; exit 1; }
 done
 
 rm -f build/Recordsill.zip
