@@ -3,7 +3,7 @@ import WidgetKit
 
 // A bundle holds at most ten widgets, so this one is made of several.
 @main
-struct SpotifyWidgetBundle: WidgetBundle {
+struct RecordsillWidgetBundle: WidgetBundle {
     var body: some Widget {
         PlayerWidgets().body
         GadgetWidgets().body

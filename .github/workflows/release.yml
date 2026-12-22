@@ -1,0 +1,57 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+
+jobs:
+  release:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    permissions:
+      contents: write # To publish the release.
+      id-token: write # To sign the record of where it was built.
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check the version and collect its notes
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          grep -q "MARKETING_VERSION: \"$version\"" project.yml || { echo "::error::project.yml does not say $version"; exit 1; }
+          awk -v heading="## $version" '$0 == heading { found = 1; next } /^## / { found = 0 } found' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md || { echo "::error::CHANGELOG.md has no notes for $version"; exit 1; }
+          cat >> notes.md <<'NOTES'
+
+          ### Installing
+
+          macOS blocks the first start, because this app is not notarized by Apple. The [install guide](https://github.com/AmrSabbagh35/recordsill#install) shows how to allow it, how to check the download, and how to build the app yourself instead.
+          NOTES
+
+      - name: Install tools
+        run: |
+          brew install --quiet xcodegen
+          xcodebuild -downloadComponent MetalToolchain
+
+      - name: Test
+        run: |
+          xcodegen generate --quiet
+          xcodebuild test -project Recordsill.xcodeproj -scheme Recordsill -destination 'platform=macOS' -derivedDataPath build/test
+
+      - name: Package
+        run: ./scripts/package.sh
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: build/Recordsill.zip
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" build/Recordsill.zip build/Recordsill.zip.sha256 --verify-tag --title "Recordsill ${GITHUB_REF_NAME#v}" --notes-file notes.md

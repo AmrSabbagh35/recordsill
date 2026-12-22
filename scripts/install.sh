@@ -3,16 +3,23 @@
 set -euo pipefail
 cd "${0:A:h}/.."
 
+if ! command -v xcodegen >/dev/null; then
+  echo "XcodeGen is missing. Install it first, for example with: brew install xcodegen" >&2
+  exit 1
+fi
+
 # macOS caches a widget's sizes and description per build number, so each
 # install needs a new one or the widget gallery keeps showing the old list.
 build_number=$(date +%Y%m%d.%H%M%S)
 
 xcodegen generate --quiet
-xcodebuild -project SpotifyWidget.xcodeproj -scheme SpotifyWidget -configuration Release \
+xcodebuild -project Recordsill.xcodeproj -scheme Recordsill -configuration Release \
   -derivedDataPath build -quiet CURRENT_PROJECT_VERSION="$build_number" build
 
-built="build/Build/Products/Release/SpotifyWidget.app"
-installed="/Applications/SpotifyWidget.app"
+built="build/Build/Products/Release/Recordsill.app"
+installed="/Applications/Recordsill.app"
+# What the app was called before it had a name of its own.
+former="/Applications/SpotifyWidget.app"
 codesign --verify --deep --strict "$built"
 
 # Stop the widget process as well as the app. macOS keeps it running across
@@ -20,9 +27,9 @@ codesign --verify --deep --strict "$built"
 # Remove the old copy first so macOS cannot start it again.
 # KILL, because a normal quit asks macOS to redraw the widgets, and redraws
 # during the swap fail. macOS can still log a few failures of its own here.
-pkill -KILL -x SpotifyWidget || true
-rm -rf "$installed"
-widget_process="$installed/Contents/PlugIns/SpotifyWidgetExtension.appex/"
+pkill -KILL -x "Recordsill|SpotifyWidget" || true
+rm -rf "$installed" "$former"
+widget_process="/Applications/(Recordsill|SpotifyWidget).app/Contents/PlugIns/"
 pkill -f "$widget_process" || true
 while pgrep -f "$widget_process" >/dev/null; do sleep 0.1; done
 # Only now may the new copy appear anywhere in /Applications, even under another

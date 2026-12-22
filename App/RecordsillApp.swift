@@ -4,11 +4,11 @@ import SwiftUI
 /// Menu bar app. It stays running so it can hear Spotify's track changes and
 /// carry out the widget's button presses.
 @main
-struct SpotifyWidgetApp: App {
+struct RecordsillApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
     var body: some Scene {
-        MenuBarExtra("Spotify Widget", systemImage: "music.note") {
+        MenuBarExtra("Recordsill", systemImage: "music.note") {
             PlayerPanel(bridge: delegate.bridge, account: delegate.account, sleepTimer: delegate.sleepTimer, openSettings: delegate.showSettings)
         }
         .menuBarExtraStyle(.window)
@@ -56,7 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func showSettings() {
         if settingsWindow == nil {
             let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(account: account, hotKeys: hotKeys)))
-            window.title = "Spotify Widget Settings"
+            window.title = "Recordsill Settings"
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false
             window.center()

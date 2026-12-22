@@ -15,7 +15,7 @@ struct PlayerHero: View {
     @State private var seed = 0.0
     @State private var drops = 0
 
-    static let size = CGSize(width: 320, height: 250)
+    nonisolated static let size = CGSize(width: 320, height: 250)
 
     var body: some View {
         Button { withAnimation(reduceMotion ? nil : .spring(duration: 0.9, bounce: 0.22)) { showsRecord.toggle() } } label: {

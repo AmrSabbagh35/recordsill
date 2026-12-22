@@ -364,7 +364,7 @@ private struct WidgetFrame: View {
     var body: some View {
         Group {
             if !entry.hostIsRunning {
-                MessageView(title: "Widget helper is off", detail: "Click to start it").foregroundStyle(.white)
+                MessageView(title: "Recordsill is not running", detail: "Click to start it").foregroundStyle(.white)
             } else {
                 Group {
                     if renderingMode == .accented, let snapshot = entry.snapshot {
