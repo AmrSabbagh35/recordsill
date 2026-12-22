@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.1
+
 - macOS no longer asks for your password every hour. It asks once after an
   update, when the new version first opens your saved Spotify login.
 - Disconnecting now also removes a login saved by an earlier version.

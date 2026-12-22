@@ -10,7 +10,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.1.0"
+    MARKETING_VERSION: "0.1.1"
     CURRENT_PROJECT_VERSION: "1"
     # "-" is ad-hoc signing: runs on this Mac only, no Apple account needed.
     CODE_SIGN_IDENTITY: "-"

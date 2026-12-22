@@ -16,7 +16,7 @@ body:
     id: versions
     attributes:
       label: Recordsill and macOS versions
-      placeholder: Recordsill 0.1.0, macOS 27.3, Apple silicon
+      placeholder: Recordsill 0.1.1, macOS 27.3, Apple silicon
     validations: { required: true }
   - type: dropdown
     id: library
