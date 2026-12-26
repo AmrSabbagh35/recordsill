@@ -6,8 +6,9 @@ import SwiftUI
 struct Icon: View {
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color(red: 0.98, green: 0.62, blue: 0.42), Color(red: 0.86, green: 0.3, blue: 0.36)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            LinearGradient(
+                colors: [Color(red: 0.98, green: 0.62, blue: 0.42), Color(red: 0.86, green: 0.3, blue: 0.36)],
+                startPoint: .topLeading, endPoint: .bottomTrailing)
             record.frame(width: 690, height: 690).offset(x: -52, y: 56)
             tonearm
         }
@@ -23,10 +24,14 @@ struct Icon: View {
             ForEach(0..<7, id: \.self) { ring in
                 Circle().strokeBorder(.white.opacity(0.09), lineWidth: 4).padding(26 + CGFloat(ring) * 27)
             }
-            Circle().fill(AngularGradient(stops: [
-                .init(color: .clear, location: 0.04), .init(color: .white.opacity(0.2), location: 0.12), .init(color: .clear, location: 0.2),
-                .init(color: .clear, location: 0.54), .init(color: .white.opacity(0.2), location: 0.62), .init(color: .clear, location: 0.7),
-            ], center: .center))
+            Circle().fill(
+                AngularGradient(
+                    stops: [
+                        .init(color: .clear, location: 0.04), .init(color: .white.opacity(0.2), location: 0.12),
+                        .init(color: .clear, location: 0.2),
+                        .init(color: .clear, location: 0.54), .init(color: .white.opacity(0.2), location: 0.62),
+                        .init(color: .clear, location: 0.7),
+                    ], center: .center))
             Circle().fill(Color(red: 1, green: 0.86, blue: 0.6)).frame(width: 258, height: 258)
             Circle().fill(Color(red: 0.11, green: 0.08, blue: 0.1)).frame(width: 46, height: 46)
         }
@@ -40,7 +45,8 @@ struct Icon: View {
                 path.addLine(to: CGPoint(x: 560, y: 560))
             }
             .stroke(cream, style: StrokeStyle(lineWidth: 30, lineCap: .round))
-            RoundedRectangle(cornerRadius: 14).fill(cream).frame(width: 66, height: 112).rotationEffect(.degrees(24)).position(x: 548, y: 590)
+            RoundedRectangle(cornerRadius: 14).fill(cream).frame(width: 66, height: 112).rotationEffect(.degrees(24)).position(
+                x: 548, y: 590)
             Circle().fill(cream).frame(width: 128, height: 128).position(x: 700, y: 118)
             Circle().fill(Color(red: 0.86, green: 0.3, blue: 0.36)).frame(width: 48, height: 48).position(x: 700, y: 118)
         }
@@ -56,11 +62,13 @@ struct Icon: View {
             let renderer = ImageRenderer(content: Icon())
             renderer.scale = CGFloat(points * scale) / 1024
             let name = "icon-\(points)@\(scale)x.png"
-            try NSBitmapImageRep(cgImage: renderer.cgImage!).representation(using: .png, properties: [:])!.write(to: folder.appendingPathComponent(name))
+            try NSBitmapImageRep(cgImage: renderer.cgImage!).representation(using: .png, properties: [:])!.write(
+                to: folder.appendingPathComponent(name))
             images.append(["idiom": "mac", "size": "\(points)x\(points)", "scale": "\(scale)x", "filename": name])
         }
     }
     let contents: [String: Any] = ["images": images, "info": ["author": "xcode", "version": 1]]
-    try JSONSerialization.data(withJSONObject: contents, options: [.prettyPrinted, .sortedKeys]).write(to: folder.appendingPathComponent("Contents.json"))
+    try JSONSerialization.data(withJSONObject: contents, options: [.prettyPrinted, .sortedKeys]).write(
+        to: folder.appendingPathComponent("Contents.json"))
 }
 try MainActor.assumeIsolated { try writeIcons(to: URL(fileURLWithPath: CommandLine.arguments[1])) }

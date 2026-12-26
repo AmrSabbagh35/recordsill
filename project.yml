@@ -71,9 +71,10 @@ targets:
     sources:
       - Tests
       - Shared
-      - App/PaletteExtraction.swift
-      - App/SpotifyAPI.swift
-      - Widget/ColourMode.swift
+      - App/Account
+      - App/Artwork
+      - App/Spotify
+      - Widget/Frame/ColourMode.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.amr.spotifywidget.tests

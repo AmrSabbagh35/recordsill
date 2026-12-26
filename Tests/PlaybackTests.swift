@@ -5,7 +5,8 @@ import Testing
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
 
     private func state(_ status: NowPlaying.Status, at position: Double, asOf date: Date? = nil) -> NowPlaying {
-        NowPlaying(status: status, trackID: "spotify:track:1", title: "Song", position: position, duration: 200, asOf: date ?? now)
+        NowPlaying(
+            status: status, trackID: "spotify:track:1", title: "Song", position: position, duration: 200, asOf: date ?? now)
     }
 
     @Test func progressMovesOnlyWhilePlaying() {
@@ -28,7 +29,8 @@ import Testing
     }
 
     @Test func volumeOffByOneIsIgnored() {
-        var a = state(.paused, at: 10), b = a
+        var a = state(.paused, at: 10)
+        var b = a
         (a.volume, b.volume) = (50, 49)
         #expect(a.looksSame(as: b))
         b.volume = 40
@@ -36,10 +38,12 @@ import Testing
     }
 
     @Test func currentSongIsFoundByIDThenByTitle() {
-        let album = Album(uri: "album", title: "Album", artist: "Artist", tracks: [
-            .init(uri: "spotify:track:0", title: "Intro", duration: 60),
-            .init(uri: "spotify:track:1", title: "Song", duration: 200),
-        ])
+        let album = Album(
+            uri: "album", title: "Album", artist: "Artist",
+            tracks: [
+                .init(uri: "spotify:track:0", title: "Intro", duration: 60),
+                .init(uri: "spotify:track:1", title: "Song", duration: 200),
+            ])
         var playing = state(.playing, at: 0)
         #expect(album.index(of: playing) == 1)
         // Another edition's copy of the same song.
@@ -48,25 +52,5 @@ import Testing
         #expect(album.index(of: playing) == 1)
         playing.album = "Another Album"
         #expect(album.index(of: playing) == nil)
-    }
-}
-
-@Suite struct DiaryTests {
-    private func entry(_ uri: String) -> Diary.Entry { .init(uri: uri, title: uri, artist: "Artist", plays: 1) }
-
-    @Test func mostPlayedAlbumWinsTheDay() {
-        var diary = Diary()
-        let day = Date(timeIntervalSince1970: 1_800_000_000)
-        ["a", "b", "b"].forEach { diary.add(entry($0), at: day) }
-        #expect(diary.top(on: day)?.uri == "b")
-        #expect(diary.plays(on: day) == 3)
-    }
-
-    @Test func daysOlderThanAYearAreDropped() {
-        var diary = Diary()
-        let start = Date(timeIntervalSince1970: 1_700_000_000)
-        for day in 0..<410 { diary.add(entry("a"), at: Calendar.current.date(byAdding: .day, value: day, to: start)!) }
-        #expect(diary.days.count == 400)
-        #expect(diary.top(on: start) == nil)
     }
 }

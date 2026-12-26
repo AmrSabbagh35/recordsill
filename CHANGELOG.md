@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Disconnecting while the library is loading no longer leaves part of it behind.
+- The code is in smaller, tested parts. Nothing looks different.
+
 ## 0.1.1
 
 - macOS no longer asks for your password every hour. It asks once after an

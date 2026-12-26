@@ -18,16 +18,24 @@ in Git. To run the tests:
 xcodebuild test -project Recordsill.xcodeproj -scheme Recordsill -destination 'platform=macOS'
 ```
 
+Format the code before you commit. GitHub checks it, with the formatter that comes
+with Xcode:
+
+```bash
+./scripts/format.sh
+```
+
 ## Add a design
 
-1. Write its view in `Widget/`, for small, medium and large. `TicketView.swift`
-   is a short example.
-2. Add a case to `Design` in `Widget/Design.swift`, with its name and view. Extra
-   large then works by itself.
-3. Add its intent and widget in `Widget/Widgets.swift`, and list it in
-   `Widget/WidgetBundle.swift`. A bundle holds ten widgets at most, so they are
-   nested. Pick the `kind` with care: it can never change.
-4. If it needs covers, say which in `Entry.current` in `Widget/Provider.swift`.
+1. Copy a file in `Widget/Designs/`. `MinimalWidget.swift` is a short example. It
+   holds the design's widget, its Edit Widget menu and its view, for small, medium
+   and large. Extra large then works by itself. Pick the `kind` with care: it can
+   never change.
+2. Add a case and a name to `Design` in `Widget/Frame/Design.swift`. The compiler
+   then asks for its line in `DesignView.swift`.
+3. List the widget in `Widget/WidgetBundle.swift`.
+4. If it shows covers from the library, name them in `items(shownBy:)` in
+   `Widget/Timeline/EntryLoader.swift`.
 5. Add it to the pictures in `scripts/preview/main.swift` and run
    `./scripts/preview.sh`.
 

@@ -27,15 +27,25 @@ network.
 
 | To change | Look in |
 | --- | --- |
-| Reading and controlling Spotify | `App/SpotifyBridge.swift` |
-| Login and library sync | `App/SpotifyAccount.swift`, `App/SpotifyAPI.swift` |
-| Colours taken from covers | `App/PaletteExtraction.swift` |
-| The player and its effects | `App/PlayerPanel.swift`, `App/PlayerHero.swift`, `App/Effects.metal` |
-| What a widget loads, and when it redraws | `Widget/Provider.swift` |
-| The list of designs | `Widget/Design.swift` |
-| How a widget appears in the gallery | `Widget/Widgets.swift`, `Widget/WidgetBundle.swift` |
-| Light, dark and fixed colours | `Widget/ColourMode.swift` |
-| Animation when the song changes | `Widget/Entrance.swift` |
+| Reading and controlling Spotify | `App/Spotify/SpotifyBridge.swift`, and the scripts it sends in `SpotifyScript.swift` |
+| Web API calls | `App/Spotify/API/` |
+| Logging in and the keychain | `App/Account/SpotifyLogin.swift`, `Keychain.swift` |
+| What a sync loads and saves | `App/Account/LibraryLoader.swift` |
+| Likes, the queue and adding to playlists | `App/Account/CurrentSong.swift` |
+| Colours taken from covers | `App/Artwork/PaletteExtraction.swift` |
+| The player and its effects | `App/Player/` |
+| Settings and shortcuts | `App/Settings/` |
+| The files both programs share | `Shared/SharedStore.swift`, `Shared/Models/` |
+| One design: its gallery entry, menu and drawing | its file in `Widget/Designs/` |
+| The list of designs | `Widget/Frame/Design.swift` |
+| Light, dark and fixed colours | `Widget/Frame/ColourMode.swift` |
+| Animation when the song changes | `Widget/Frame/Entrance.swift` |
+| What a widget loads, and when it redraws | `Widget/Timeline/` |
+| Parts several designs use | `Widget/Components/` |
+
+`SpotifyAccount` ties the account together. Everything it needs from outside
+comes in through `AccountServices`, so the tests can stand in for Spotify, the
+keychain and macOS.
 
 ## Good to know
 

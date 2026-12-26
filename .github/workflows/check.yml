@@ -25,6 +25,8 @@ jobs:
         run: |
           brew install --quiet xcodegen
           xcodebuild -downloadComponent MetalToolchain
+      - name: Check formatting
+        run: ./scripts/format.sh --check
       - name: Test
         run: |
           xcodegen generate --quiet

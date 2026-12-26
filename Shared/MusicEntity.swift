@@ -11,7 +11,8 @@ struct MusicEntity: AppEntity {
     let detail: String
 
     var displayRepresentation: DisplayRepresentation {
-        detail.isEmpty ? DisplayRepresentation(title: "\(title)") : DisplayRepresentation(title: "\(title)", subtitle: "\(detail)")
+        detail.isEmpty
+            ? DisplayRepresentation(title: "\(title)") : DisplayRepresentation(title: "\(title)", subtitle: "\(detail)")
     }
 
     init(_ item: Library.Item) {
@@ -22,7 +23,7 @@ struct MusicEntity: AppEntity {
 }
 
 struct MusicQuery: EntityStringQuery {
-    private var all: [MusicEntity] { (SharedStore.loadCatalog()?.pickable ?? []).map(MusicEntity.init) }
+    private var all: [MusicEntity] { (SharedStore.standard.loadCatalog()?.pickable ?? []).map(MusicEntity.init) }
 
     func entities(for identifiers: [String]) async throws -> [MusicEntity] {
         let all = all
